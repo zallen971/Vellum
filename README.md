@@ -24,19 +24,27 @@ computer; meeting audio is never uploaded.
 
 ## Install
 
-Installers are built automatically by GitHub Actions: open the repository's
-**Actions** tab, pick the latest successful **Build** run, and download
-`Note-App-Windows` or `Note-App-macOS` from its Artifacts. To publish a
-GitHub Release, run the **Build** workflow manually from the Actions tab and
-enter a tag such as `v1.0.1` (pushing a `v*` tag does the same).
+Download the latest installer from the
+[Releases page](https://github.com/zallen971/Note-App/releases/latest):
+
+| Computer | File to download |
+| --- | --- |
+| Windows 10 or 11 | `Note App Setup <version>.exe` |
+| Mac with Apple Silicon (M1 or later) | `Note App-<version>-arm64.dmg` |
+| Mac with an Intel processor | `Note App-<version>.dmg` |
+
+To publish a new release, open the repository's **Actions** tab, choose
+**Build → Run workflow**, and enter a tag such as `v1.0.1`. The workflow builds
+and tests the installers on Windows and macOS, then attaches them to a new
+GitHub Release. Every push to the code also produces installers as downloadable
+artifacts on its Build run.
 
 The builds are not signed with a paid developer certificate, so the first
 launch needs one extra step:
 
 - **Windows** — SmartScreen shows "Windows protected your PC". Click
   **More info → Run anyway**.
-- **macOS** — use the `arm64` dmg on Apple Silicon and the other dmg on Intel
-  Macs. After dragging the app to Applications, open it once, then go to
+- **macOS** — after dragging the app to Applications, open it once, then go to
   **System Settings → Privacy & Security** and click **Open Anyway**.
 
 ### First run
@@ -55,6 +63,25 @@ fails, switch **macOS capture method** in Settings and restart.
 
 Tell participants that the meeting is being transcribed. Recording rules vary
 by location and company policy.
+
+## Privacy
+
+- Meeting audio is processed on your computer and is not saved or uploaded;
+  only the resulting text is kept, inside the note.
+- Notes and transcripts are stored locally as files. There is no account and
+  no sync.
+- The only data that leaves the computer is a transcript you choose to
+  summarize with AI, and the one-time speech model download.
+
+## Keyboard shortcuts
+
+| Action | Windows | macOS |
+| --- | --- | --- |
+| New note | Ctrl+N | ⌘N |
+| Start or stop recording | Ctrl+Shift+R | ⌘⇧R |
+| Search | Ctrl+F | ⌘F |
+| Export note | Ctrl+E | ⌘E |
+| Settings | Ctrl+, | ⌘, |
 
 ## Development
 
