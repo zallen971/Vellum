@@ -26,8 +26,9 @@ computer; meeting audio is never uploaded.
 
 Installers are built automatically by GitHub Actions: open the repository's
 **Actions** tab, pick the latest successful **Build** run, and download
-`Note-App-Windows` or `Note-App-macOS` from its Artifacts. Pushing a tag such as
-`v1.0.0` also attaches the installers to a GitHub Release.
+`Note-App-Windows` or `Note-App-macOS` from its Artifacts. To publish a
+GitHub Release, run the **Build** workflow manually from the Actions tab and
+enter a tag such as `v1.0.1` (pushing a `v*` tag does the same).
 
 The builds are not signed with a paid developer certificate, so the first
 launch needs one extra step:
