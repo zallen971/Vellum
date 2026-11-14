@@ -1,0 +1,104 @@
+// Converts editor content (Quill Delta) to Markdown, and AI summaries to Delta.
+
+function inline(text, a = {}) {
+  if (!text) return '';
+  let t = text;
+  if (a.code) return `\`${t}\``;
+  if (a.bold) t = `**${t}**`;
+  if (a.italic) t = `*${t}*`;
+  if (a.strike) t = `~~${t}~~`;
+  if (a.link) t = `[${t}](${a.link})`;
+  return t;
+}
+
+export function deltaToMarkdown(delta) {
+  const out = [];
+  let line = '';
+  let ordered = 0;
+  let inCode = false;
+  const endLine = (attrs = {}) => {
+    if (attrs['code-block']) {
+      if (!inCode) out.push('```');
+      inCode = true;
+      out.push(line);
+    } else {
+      if (inCode) out.push('```');
+      inCode = false;
+      const indent = '  '.repeat(attrs.indent || 0);
+      if (attrs.list === 'ordered') ordered += 1;
+      else ordered = 0;
+      if (attrs.header) out.push(`${'#'.repeat(attrs.header)} ${line}`);
+      else if (attrs.list === 'bullet') out.push(`${indent}- ${line}`);
+      else if (attrs.list === 'ordered') out.push(`${indent}${ordered}. ${line}`);
+      else if (attrs.list === 'checked') out.push(`${indent}- [x] ${line}`);
+      else if (attrs.list === 'unchecked') out.push(`${indent}- [ ] ${line}`);
+      else if (attrs.blockquote) out.push(`> ${line}`);
+      else out.push(line);
+    }
+    line = '';
+  };
+  for (const op of (delta && delta.ops) || []) {
+    if (typeof op.insert !== 'string') continue;
+    const parts = op.insert.split('\n');
+    parts.forEach((part, i) => {
+      line += op.insert === '\n' || !op.attributes ? part : inline(part, op.attributes);
+      if (i < parts.length - 1) endLine(op.insert.replace(/[^\n]/g, '') === op.insert ? op.attributes : {});
+    });
+  }
+  if (line) endLine();
+  if (inCode) out.push('```');
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export function formatTime(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const pad = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
+}
+
+export function transcriptToText(segments) {
+  return (segments || []).map((s) => `[${formatTime(s.start)}] ${s.text}`).join('\n');
+}
+
+export function noteToMarkdown(note) {
+  let md = `# ${note.title || 'Untitled'}\n\n`;
+  if (note.meeting && note.meeting.startedAt) {
+    md += `*${note.meeting.source || 'Meeting'} · ${new Date(note.meeting.startedAt).toLocaleString()}*\n\n`;
+  }
+  const body = deltaToMarkdown(note.content);
+  if (body) md += `${body}\n\n`;
+  if (note.transcript && note.transcript.length) {
+    md += `## Transcript\n\n${transcriptToText(note.transcript).replace(/\n/g, '\n\n')}\n`;
+  }
+  return md;
+}
+
+/** Builds editor content for an AI summary. */
+export function summaryToDelta(s) {
+  const ops = [];
+  const heading = (t) => ops.push({ insert: t }, { insert: '\n', attributes: { header: 2 } });
+  const items = (list, type) => {
+    for (const item of list) ops.push({ insert: item }, { insert: '\n', attributes: { list: type } });
+  };
+  heading('Summary');
+  ops.push({ insert: `${String(s.summary || '').trim()}\n` });
+  if (s.key_points && s.key_points.length) {
+    heading('Key points');
+    items(s.key_points, 'bullet');
+  }
+  if (s.decisions && s.decisions.length) {
+    heading('Decisions');
+    items(s.decisions, 'bullet');
+  }
+  if (s.action_items && s.action_items.length) {
+    heading('Action items');
+    items(
+      s.action_items.map((a) => (a.owner ? `${a.owner}: ${a.task}` : a.task)),
+      'unchecked',
+    );
+  }
+  ops.push({ insert: '\n' });
+  return { ops };
+}

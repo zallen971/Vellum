@@ -1,0 +1,121 @@
+'use strict';
+// End-to-end check of the real app: notes, search, trash, and a live recording
+// that is transcribed on-device. The microphone is replaced by a WAV file.
+//
+//   NOTEAPP_TEST_MODELS=<dir with tiny.en/ and silero_vad.onnx>  (optional)
+//   NOTEAPP_TEST_WAV=<16 kHz speech wav>                          (optional)
+// Without those two, the recording part is skipped.
+const { _electron: electron } = require('playwright');
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+(async () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'noteapp-e2e-'));
+  const modelsSrc = process.env.NOTEAPP_TEST_MODELS;
+  const wav = process.env.NOTEAPP_TEST_WAV;
+  const withAudio = !!(modelsSrc && wav);
+  if (withAudio) {
+    fs.cpSync(modelsSrc, path.join(userData, 'models'), { recursive: true });
+    fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({ modelId: 'tiny.en' }));
+  }
+  const args = [path.join(__dirname, '..'), '--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'];
+  if (withAudio) args.push(`--use-file-for-fake-audio-capture=${wav}%noloop`);
+  const app = await electron.launch({
+    args: process.env.NOTEAPP_TEST_APP ? args.slice(1) : args,
+    executablePath: process.env.NOTEAPP_TEST_APP || require('electron'),
+    env: { ...process.env, NOTEAPP_USER_DATA: userData },
+  });
+  const page = await app.firstWindow();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.waitForSelector('#empty-state:not([hidden])');
+  const shot = (name) => process.env.NOTEAPP_TEST_SHOTS && page.screenshot({ path: path.join(process.env.NOTEAPP_TEST_SHOTS, name) });
+
+  // create and edit notes
+  await page.click('#btn-new');
+  await page.fill('#title', 'Grocery list');
+  await page.click('.ql-editor');
+  await page.keyboard.type('Apples and oranges');
+  await page.click('#btn-new');
+  await page.fill('#title', 'Quarterly plan');
+  await page.click('.ql-editor');
+  await page.keyboard.type('Ship the transcription feature');
+  await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 2 && document.querySelector('#note-list li .s').textContent.includes('Ship'));
+
+  // search hits body text
+  await page.fill('#search', 'oranges');
+  await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 1);
+  assert.match(await page.textContent('#note-list li .name'), /Grocery/);
+  await page.fill('#search', '');
+  await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 2);
+
+  // pin, trash, restore
+  await page.click('#note-list li:has-text("Grocery")');
+  await page.waitForFunction(() => document.querySelector('#title').value === 'Grocery list');
+  assert.match(await page.textContent('.ql-editor'), /Apples and oranges/);
+  await page.click('#btn-pin');
+  await page.waitForFunction(() => document.querySelector('#note-list li .name').textContent === 'Grocery list');
+  await page.click('#btn-delete');
+  await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 1);
+  await page.click('[data-filter=trash]');
+  await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 1);
+  await page.click('#note-list li');
+  await page.click('#btn-restore');
+  await page.click('[data-filter=all]');
+  await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 2);
+  await shot('notes.png');
+
+  // settings dialog lists models
+  await page.click('#btn-settings');
+  await page.waitForSelector('#model-list .model');
+  assert.equal(await page.locator('#model-list .model').count(), 6);
+  await shot('settings.png');
+  await page.click('#settings button[value=close]');
+
+  if (withAudio) {
+    await page.click('#btn-record');
+    await page.waitForSelector('#rec-bar:not([hidden])', { timeout: 30000 });
+    console.log('sources:', await page.textContent('#rec-sources'));
+    await page.waitForFunction(() => /lovely child/i.test(document.querySelector('#transcript-body').textContent), null, { timeout: 120000 });
+    await shot('recording.png');
+    await page.click('#rec-stop');
+    await page.waitForSelector('#rec-bar', { state: 'hidden', timeout: 60000 });
+    const text = (await page.textContent('#transcript-body')).toLowerCase();
+    console.log('transcript:', text);
+    assert.match(text, /lovely child/);
+    assert.match(await page.inputValue('#title'), /^Meeting — /);
+    // transcript is searchable and persisted
+    await page.fill('#search', 'dishonored bosom');
+    await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 1);
+    const files = fs.readdirSync(path.join(userData, 'notes')).map((f) => JSON.parse(fs.readFileSync(path.join(userData, 'notes', f), 'utf8')));
+    const meeting = files.find((n) => n.kind === 'meeting');
+    assert.ok(meeting.transcript.length >= 1 && meeting.meeting.endedAt);
+    await page.fill('#search', '');
+    await page.click('#btn-summarize');
+    if (process.env.NOTEAPP_TEST_SUMMARY) {
+      // canned AI response: it lands at the top of the note and renames it
+      await page.waitForFunction(() => document.querySelector('.ql-editor h2')?.textContent === 'Summary');
+      assert.equal(await page.inputValue('#title'), 'Release planning');
+      assert.equal(await page.locator('.ql-editor li[data-list=unchecked]').count(), 1);
+      await page.waitForFunction(() => document.querySelector('#note-list li.active .s').textContent.includes('We agreed'));
+    } else {
+      // no key saved: summarize routes to settings
+      await page.waitForSelector('#settings-hint:not([hidden])');
+      await page.click('#settings button[value=close]');
+    }
+    await shot('meeting.png');
+  }
+
+  assert.deepEqual(errors, []);
+  await app.close();
+  // notes survived on disk
+  assert.ok(fs.readdirSync(path.join(userData, 'notes')).length >= 2);
+  fs.rmSync(userData, { recursive: true, force: true });
+  console.log(`E2E OK${withAudio ? ' (with live transcription)' : ' (recording skipped)'}`);
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

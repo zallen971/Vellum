@@ -1,0 +1,79 @@
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            build: npx electron-builder --win --x64 --publish never
+            app: dist/win-unpacked/Note App.exe
+          - name: macOS
+            os: macos-latest
+            build: npx electron-builder --mac --arm64 --x64 --publish never
+            app: dist/mac-arm64/Note App.app/Contents/MacOS/Note App
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # The macOS build covers Intel Macs too, which need their own speech library.
+      - name: Add Intel speech library (macOS)
+        if: runner.os == 'macOS'
+        run: npm install --no-save --force "sherpa-onnx-darwin-x64@$(node -p "require('sherpa-onnx-node/package.json').version")"
+
+      - run: npm test
+
+      - name: Build installers
+        run: ${{ matrix.build }}
+
+      - name: Smoke-test the packaged app (records and transcribes a sample)
+        timeout-minutes: 10
+        run: |
+          mkdir -p smoke/models/tiny.en
+          curl -sSL --retry 3 -o smoke/model.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.en.tar.bz2
+          curl -sSL --retry 3 -o smoke/models/silero_vad.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx
+          tar -xjf smoke/model.tar.bz2 -C smoke
+          cp smoke/sherpa-onnx-whisper-tiny.en/*int8.onnx smoke/sherpa-onnx-whisper-tiny.en/*tokens.txt smoke/models/tiny.en/
+          touch smoke/models/tiny.en/.complete
+          export NOTEAPP_TEST_MODELS="$PWD/smoke/models"
+          export NOTEAPP_TEST_WAV="$PWD/smoke/sherpa-onnx-whisper-tiny.en/test_wavs/1.wav"
+          export NOTEAPP_TEST_APP="$PWD/${{ matrix.app }}"
+          node tests/e2e.js
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Note-App-${{ matrix.name }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+          if-no-files-found: error
+
+      - name: Attach installers to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.exe
+            dist/*.dmg

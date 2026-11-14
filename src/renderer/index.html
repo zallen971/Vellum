@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>Note App</title>
+<link rel="stylesheet" href="../../node_modules/quill/dist/quill.snow.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="drag-strip"></div>
+    <div class="brand">Note App</div>
+    <button id="btn-new" class="btn primary">New note</button>
+    <button id="btn-record" class="btn record"><span class="dot"></span><span id="btn-record-label">Record meeting</span></button>
+    <nav id="filters">
+      <button data-filter="all" class="active">All notes</button>
+      <button data-filter="meetings">Meetings</button>
+      <button data-filter="pinned">Pinned</button>
+      <button data-filter="trash">Trash</button>
+    </nav>
+    <div class="spacer"></div>
+    <div id="meeting-status" class="muted small"></div>
+    <button id="btn-settings" class="btn ghost">Settings</button>
+  </aside>
+
+  <section id="list-pane">
+    <div class="drag-strip"></div>
+    <div class="search-row">
+      <input id="search" type="search" placeholder="Search notes and transcripts" autocomplete="off" spellcheck="false">
+    </div>
+    <div id="trash-bar" hidden><span class="muted small">Notes in Trash stay until you empty it.</span><button id="btn-empty-trash" class="link danger">Empty Trash</button></div>
+    <ul id="note-list"></ul>
+    <div id="list-empty" class="muted" hidden></div>
+  </section>
+
+  <main id="editor-pane">
+    <div class="drag-strip"></div>
+    <div id="banner" hidden>
+      <span id="banner-text"></span>
+      <span class="banner-actions">
+        <button id="banner-action" class="btn small-btn primary"></button>
+        <button id="banner-dismiss" class="link">Dismiss</button>
+      </span>
+    </div>
+    <div id="rec-bar" hidden>
+      <span class="rec-dot"></span>
+      <span id="rec-time">00:00</span>
+      <span class="meter"><span id="rec-level"></span></span>
+      <span id="rec-sources" class="small"></span>
+      <button id="rec-open" class="link">Show note</button>
+      <button id="rec-stop" class="btn small-btn danger-btn">Stop</button>
+    </div>
+
+    <div id="empty-state">
+      <h2>No note selected</h2>
+      <p class="muted">Create a note, or record a Zoom or Teams meeting to get a transcript.</p>
+    </div>
+
+    <div id="note-view" hidden>
+      <header id="note-header">
+        <input id="title" type="text" placeholder="Untitled" spellcheck="true">
+        <div class="actions">
+          <button id="btn-pin" class="link" title="Keep at the top of the list">Pin</button>
+          <button id="btn-export" class="link">Export</button>
+          <button id="btn-restore" class="link" hidden>Restore</button>
+          <button id="btn-delete" class="link danger">Delete</button>
+        </div>
+      </header>
+      <div id="note-meta" class="muted small"></div>
+      <div id="editor-wrap"><div id="editor"></div></div>
+      <section id="transcript" hidden>
+        <header>
+          <button id="transcript-toggle" class="link strong" aria-expanded="true">Transcript</button>
+          <span id="transcript-count" class="muted small"></span>
+          <span class="spacer"></span>
+          <button id="btn-summarize" class="btn small-btn primary">Summarize with AI</button>
+          <button id="btn-copy-transcript" class="link">Copy</button>
+        </header>
+        <div id="transcript-body"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<dialog id="settings">
+  <form method="dialog" class="dialog-head">
+    <h2>Settings</h2>
+    <button class="link" value="close">Done</button>
+  </form>
+  <div class="dialog-body">
+    <div id="settings-hint" class="hint" hidden></div>
+
+    <h3>Speech recognition</h3>
+    <p class="muted small">Transcription runs on this computer. Meeting audio is never uploaded. Download one model to get started; the active model is the one selected.</p>
+    <div id="model-list"></div>
+    <label class="row" id="language-row">
+      <span>Spoken language</span>
+      <select id="set-language">
+        <option value="auto">Detect automatically</option>
+        <option value="en">English</option><option value="es">Spanish</option><option value="fr">French</option>
+        <option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option>
+        <option value="nl">Dutch</option><option value="pl">Polish</option><option value="ru">Russian</option>
+        <option value="uk">Ukrainian</option><option value="tr">Turkish</option><option value="ar">Arabic</option>
+        <option value="hi">Hindi</option><option value="zh">Chinese</option><option value="ja">Japanese</option>
+        <option value="ko">Korean</option><option value="vi">Vietnamese</option>
+      </select>
+    </label>
+
+    <h3>Meeting audio</h3>
+    <label class="row"><span>Microphone</span><select id="set-mic"><option value="">System default</option></select></label>
+    <label class="row check"><input type="checkbox" id="set-system-audio"><span>Capture computer audio (what other participants say)</span></label>
+    <label class="row check"><input type="checkbox" id="set-autodetect"><span>Offer to transcribe when a Zoom meeting starts</span></label>
+    <label class="row" id="mac-method-row" hidden>
+      <span>macOS capture method</span>
+      <select id="set-mac-method">
+        <option value="auto">Automatic</option>
+        <option value="coreaudio">Core Audio (macOS 14.2 or later)</option>
+        <option value="screencapturekit">ScreenCaptureKit (macOS 13 or later)</option>
+      </select>
+    </label>
+    <p class="muted small" id="mac-method-note" hidden>Change this only if other participants are missing from transcripts. Takes effect after restarting Note App.</p>
+    <p class="muted small">Tell participants the meeting is being transcribed. Recording rules vary by location and company policy.</p>
+
+    <h3>AI summaries</h3>
+    <p class="muted small">Optional. With a Claude API key, “Summarize with AI” sends that note's transcript to Anthropic to produce a summary, decisions and action items. Nothing is sent unless you click it.</p>
+    <div class="row">
+      <span>Claude API key</span>
+      <span class="key-row">
+        <input id="set-api-key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">
+        <button id="btn-save-key" class="btn small-btn">Save</button>
+        <button id="btn-remove-key" class="link danger" hidden>Remove</button>
+      </span>
+    </div>
+    <div id="key-status" class="muted small"></div>
+    <label class="row"><span>Model</span>
+      <select id="set-summary-model">
+        <option value="claude-opus-5-5">Claude Opus 5.5 (best quality)</option>
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (faster, lower cost)</option>
+        <option value="claude-haiku-5-5">Claude Haiku 5.5 (fastest, lowest cost)</option>
+      </select>
+    </label>
+    <div class="muted small" id="about"></div>
+  </div>
+</dialog>
+
+<div id="toasts"></div>
+<script src="../../node_modules/quill/dist/quill.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,737 @@
+import { Recorder } from './recorder.js';
+import { noteToMarkdown, transcriptToText, formatTime, summaryToDelta } from './delta-md.js';
+
+const api = window.api;
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  filter: 'all',
+  query: '',
+  notes: [],
+  note: null, // full note open in the editor
+  dirty: false,
+  saveTimer: null,
+  settings: null,
+  rec: { active: false, starting: false, noteId: null, startedAt: 0, recorder: null, timer: null },
+  meeting: { zoomMeeting: false, zoomRunning: false, teamsRunning: false },
+  loading: false, // true while the editor is being filled programmatically
+};
+
+// ------------------------------------------------------------------ helpers
+
+function toast(message, { error = false, ms = 4500 } = {}) {
+  const el = document.createElement('div');
+  el.className = `toast${error ? ' error' : ''}`;
+  el.textContent = message;
+  $('toasts').appendChild(el);
+  setTimeout(() => el.remove(), ms);
+}
+
+function errorText(err) {
+  return String((err && err.message) || err)
+    .replace(/^Error invoking remote method '[^']+': /, '')
+    .replace(/^Error: /, '')
+    .replace(/^[A-Z_]+: /, '');
+}
+
+function hasCode(err, code) {
+  return String((err && err.message) || '').includes(`${code}:`);
+}
+
+function relativeDate(ts) {
+  const d = new Date(ts);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const days = (now - d) / 86400000;
+  if (days < 7) return d.toLocaleDateString([], { weekday: 'short' });
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+}
+
+// ------------------------------------------------------------------- editor
+
+const quill = new window.Quill('#editor', {
+  theme: 'snow',
+  placeholder: 'Start writing…',
+  modules: {
+    toolbar: [
+      [{ header: [1, 2, 3, false] }],
+      ['bold', 'italic', 'underline', 'strike'],
+      [{ list: 'ordered' }, { list: 'bullet' }, { list: 'check' }],
+      ['blockquote', 'code-block', 'link'],
+      ['clean'],
+    ],
+  },
+});
+
+quill.on('text-change', () => {
+  if (!state.loading) markDirty();
+});
+$('title').addEventListener('input', markDirty);
+$('title').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    quill.focus();
+  }
+});
+
+function markDirty() {
+  if (!state.note || state.note.trashed) return;
+  state.dirty = true;
+  clearTimeout(state.saveTimer);
+  state.saveTimer = setTimeout(save, 500);
+}
+
+async function save() {
+  clearTimeout(state.saveTimer);
+  if (!state.dirty || !state.note) return;
+  state.dirty = false;
+  const id = state.note.id;
+  const patch = {
+    title: $('title').value.trim(),
+    content: quill.getContents(),
+    text: quill.getText().trim(),
+  };
+  Object.assign(state.note, patch);
+  try {
+    await api.notes.update(id, patch);
+    await refreshList();
+  } catch (err) {
+    state.dirty = true;
+    toast(`Could not save the note: ${errorText(err)}`, { error: true });
+  }
+}
+
+// --------------------------------------------------------------------- list
+
+async function refreshList() {
+  state.notes = await api.notes.list({ query: state.query, filter: state.filter });
+  renderList();
+}
+
+function renderList() {
+  const ul = $('note-list');
+  ul.textContent = '';
+  for (const n of state.notes) {
+    const li = document.createElement('li');
+    li.dataset.id = n.id;
+    if (state.note && state.note.id === n.id) li.classList.add('active');
+    const t = document.createElement('div');
+    t.className = 't';
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = n.title || 'Untitled';
+    t.appendChild(name);
+    if (state.rec.active && state.rec.noteId === n.id) {
+      const tag = document.createElement('span');
+      tag.className = 'tag live';
+      tag.textContent = 'Recording';
+      t.appendChild(tag);
+    }
+    const s = document.createElement('div');
+    s.className = 's';
+    s.textContent = n.snippet || (n.hasTranscript ? 'Transcript only' : 'No additional text');
+    const d = document.createElement('div');
+    d.className = 'd';
+    d.textContent = [relativeDate(n.updatedAt), n.kind === 'meeting' ? 'Meeting' : '', n.pinned ? 'Pinned' : '']
+      .filter(Boolean)
+      .join(' · ');
+    li.append(t, s, d);
+    ul.appendChild(li);
+  }
+  const empty = $('list-empty');
+  empty.hidden = state.notes.length > 0;
+  if (!state.notes.length) {
+    empty.textContent = state.query
+      ? 'No notes match your search.'
+      : { all: 'No notes yet.', meetings: 'No meeting notes yet.', pinned: 'No pinned notes.', trash: 'Trash is empty.' }[state.filter];
+  }
+  $('trash-bar').hidden = !(state.filter === 'trash' && state.notes.length);
+}
+
+$('note-list').addEventListener('click', (e) => {
+  const li = e.target.closest('li');
+  if (li) openNote(li.dataset.id);
+});
+
+let searchTimer = null;
+$('search').addEventListener('input', (e) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    state.query = e.target.value;
+    refreshList();
+  }, 150);
+});
+
+$('filters').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  await save();
+  state.filter = btn.dataset.filter;
+  for (const b of $('filters').children) b.classList.toggle('active', b === btn);
+  await refreshList();
+  if (state.note && !state.notes.some((n) => n.id === state.note.id)) showNote(null);
+});
+
+// --------------------------------------------------------------- note view
+
+async function openNote(id, { focus = false } = {}) {
+  if (state.note && state.note.id === id) return;
+  await save();
+  const note = await api.notes.get(id);
+  showNote(note);
+  if (focus) (note && !note.title ? $('title') : quill).focus();
+}
+
+function showNote(note) {
+  state.note = note;
+  state.dirty = false;
+  $('empty-state').hidden = !!note;
+  $('note-view').hidden = !note;
+  for (const li of $('note-list').children) li.classList.toggle('active', !!note && li.dataset.id === note.id);
+  if (!note) return;
+  state.loading = true;
+  $('title').value = note.title || '';
+  quill.setContents(note.content && note.content.ops ? note.content : { ops: [{ insert: '\n' }] }, 'silent');
+  quill.history.clear();
+  state.loading = false;
+  const readOnly = !!note.trashed;
+  quill.enable(!readOnly);
+  $('title').readOnly = readOnly;
+  $('btn-restore').hidden = !readOnly;
+  $('btn-pin').hidden = readOnly;
+  $('btn-delete').textContent = readOnly ? 'Delete forever' : 'Delete';
+  renderMeta();
+  renderTranscript();
+}
+
+function renderMeta() {
+  const n = state.note;
+  if (!n) return;
+  $('btn-pin').textContent = n.pinned ? 'Unpin' : 'Pin';
+  $('btn-pin').classList.toggle('on', !!n.pinned);
+  const parts = [];
+  if (n.kind === 'meeting' && n.meeting) {
+    parts.push(n.meeting.source || 'Meeting');
+    if (n.meeting.startedAt) parts.push(new Date(n.meeting.startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
+    if (n.meeting.endedAt) parts.push(`${Math.max(1, Math.round((n.meeting.endedAt - n.meeting.startedAt) / 60000))} min`);
+  } else {
+    parts.push(`Edited ${new Date(n.updatedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`);
+  }
+  if (n.trashed) parts.push('In Trash');
+  $('note-meta').textContent = parts.join(' · ');
+}
+
+function segmentEl(s) {
+  const row = document.createElement('div');
+  row.className = 'seg';
+  const time = document.createElement('time');
+  time.textContent = formatTime(s.start);
+  const text = document.createElement('div');
+  text.textContent = s.text;
+  row.append(time, text);
+  return row;
+}
+
+function renderTranscript() {
+  const n = state.note;
+  const live = state.rec.active && n && state.rec.noteId === n.id;
+  const show = !!n && (live || (n.transcript && n.transcript.length > 0));
+  $('transcript').hidden = !show;
+  if (!show) return;
+  const body = $('transcript-body');
+  body.textContent = '';
+  for (const s of n.transcript || []) body.appendChild(segmentEl(s));
+  updateTranscriptHeader();
+  body.scrollTop = body.scrollHeight;
+}
+
+function updateTranscriptHeader() {
+  const n = state.note;
+  if (!n) return;
+  const live = state.rec.active && state.rec.noteId === n.id;
+  const count = (n.transcript || []).length;
+  const body = $('transcript-body');
+  const placeholder = body.querySelector('.seg-empty');
+  if (!count && live && !placeholder) {
+    const p = document.createElement('div');
+    p.className = 'seg-empty';
+    p.textContent = 'Listening… text appears a few seconds after each sentence.';
+    body.appendChild(p);
+  } else if (count && placeholder) {
+    placeholder.remove();
+  }
+  $('transcript-count').textContent = live ? 'Live' : `${count} ${count === 1 ? 'segment' : 'segments'}`;
+  $('btn-summarize').disabled = live || !count || !!n.trashed;
+}
+
+$('transcript-toggle').addEventListener('click', () => {
+  const collapsed = $('transcript').classList.toggle('collapsed');
+  $('transcript-toggle').setAttribute('aria-expanded', String(!collapsed));
+});
+
+$('btn-copy-transcript').addEventListener('click', async () => {
+  if (!state.note) return;
+  await navigator.clipboard.writeText(transcriptToText(state.note.transcript));
+  toast('Transcript copied');
+});
+
+// ------------------------------------------------------------- note actions
+
+async function newNote() {
+  await save();
+  if (state.filter !== 'all') $('filters').querySelector('[data-filter=all]').click();
+  if (state.query) {
+    state.query = '';
+    $('search').value = '';
+  }
+  const note = await api.notes.create({});
+  await refreshList();
+  showNote(note);
+  $('title').focus();
+}
+$('btn-new').addEventListener('click', newNote);
+
+$('btn-pin').addEventListener('click', async () => {
+  if (!state.note) return;
+  state.note.pinned = !state.note.pinned;
+  await api.notes.update(state.note.id, { pinned: state.note.pinned });
+  renderMeta();
+  refreshList();
+});
+
+$('btn-delete').addEventListener('click', async () => {
+  const n = state.note;
+  if (!n) return;
+  if (state.rec.active && state.rec.noteId === n.id) {
+    toast('Stop the recording before deleting this note.', { error: true });
+    return;
+  }
+  if (n.trashed) {
+    if (!window.confirm('Delete this note permanently? This cannot be undone.')) return;
+    await api.notes.remove(n.id);
+  } else {
+    await save();
+    await api.notes.update(n.id, { trashed: true });
+    toast('Moved to Trash');
+  }
+  showNote(null);
+  refreshList();
+});
+
+$('btn-restore').addEventListener('click', async () => {
+  if (!state.note) return;
+  await api.notes.update(state.note.id, { trashed: false });
+  toast('Note restored');
+  showNote(null);
+  refreshList();
+});
+
+$('btn-empty-trash').addEventListener('click', async () => {
+  if (!window.confirm(`Permanently delete ${state.notes.length} note(s) in Trash? This cannot be undone.`)) return;
+  await api.notes.emptyTrash();
+  showNote(null);
+  refreshList();
+});
+
+async function exportNote() {
+  if (!state.note) return;
+  await save();
+  const note = await api.notes.get(state.note.id);
+  try {
+    if (await api.notes.exportFile(note.id, noteToMarkdown(note))) toast('Note exported');
+  } catch (err) {
+    toast(`Export failed: ${errorText(err)}`, { error: true });
+  }
+}
+$('btn-export').addEventListener('click', exportNote);
+
+// ---------------------------------------------------------------- recording
+
+function setBanner(text, actionLabel, onAction) {
+  $('banner').hidden = !text;
+  if (!text) return;
+  $('banner-text').textContent = text;
+  $('banner-action').textContent = actionLabel;
+  $('banner-action').onclick = () => {
+    setBanner(null);
+    onAction();
+  };
+}
+$('banner-dismiss').addEventListener('click', () => setBanner(null));
+
+function meetingSource() {
+  if (state.meeting.zoomMeeting) return 'Zoom meeting';
+  if (state.meeting.teamsRunning && !state.meeting.zoomRunning) return 'Teams meeting';
+  return 'Meeting';
+}
+
+function updateRecUi() {
+  const { active, starting } = state.rec;
+  $('btn-record').classList.toggle('recording', active);
+  $('btn-record').disabled = starting;
+  $('btn-record-label').textContent = starting ? 'Starting…' : active ? 'Stop recording' : 'Record meeting';
+  $('rec-bar').hidden = !active;
+  renderList();
+  if (state.note) updateTranscriptHeader();
+}
+
+async function startRecording() {
+  if (state.rec.active || state.rec.starting) return;
+  const models = await api.models.list();
+  if (!models.some((m) => m.id === state.settings.modelId && m.installed)) {
+    openSettings('Download a speech model below, then click Record meeting again.');
+    return;
+  }
+  state.rec.starting = true;
+  updateRecUi();
+  const recorder = new Recorder({
+    onAudio: (buffer) => api.rec.sendAudio(buffer),
+    onLevel: (rms) => {
+      $('rec-level').style.width = `${Math.min(100, Math.round(Math.sqrt(rms) * 160))}%`;
+    },
+  });
+  try {
+    await save();
+    const sources = await recorder.open({
+      micDeviceId: state.settings.micDeviceId,
+      captureSystemAudio: state.settings.captureSystemAudio,
+    });
+    const { noteId, startedAt } = await api.rec.start({ source: meetingSource() });
+    recorder.begin();
+    Object.assign(state.rec, { active: true, noteId, startedAt, recorder });
+
+    const label = $('rec-sources');
+    label.classList.toggle('warn', !sources.mic || (state.settings.captureSystemAudio && !sources.system));
+    if (sources.mic && sources.system) label.textContent = 'Microphone + computer audio';
+    else if (sources.system) label.textContent = 'Computer audio only — microphone unavailable';
+    else if (state.settings.captureSystemAudio) {
+      label.textContent = 'Microphone only — computer audio unavailable, other participants may be missed';
+      setBanner(
+        state.settings.platform === 'darwin'
+          ? 'Computer audio could not be captured. Allow Note App under Screen & System Audio Recording, then restart the recording.'
+          : 'Computer audio could not be captured, so only your microphone is being transcribed.',
+        state.settings.platform === 'darwin' ? 'Open Privacy Settings' : 'OK',
+        () => state.settings.platform === 'darwin' && api.app.openPrivacySettings('screen'),
+      );
+    } else label.textContent = 'Microphone only';
+
+    state.rec.timer = setInterval(() => {
+      $('rec-time').textContent = formatTime((Date.now() - state.rec.startedAt) / 1000);
+    }, 500);
+    $('rec-time').textContent = '00:00';
+    if (state.filter === 'trash' || state.query) {
+      state.query = '';
+      $('search').value = '';
+      $('filters').querySelector('[data-filter=all]').click();
+    }
+    await refreshList();
+    state.note = null;
+    await openNote(noteId);
+  } catch (err) {
+    await recorder.close();
+    await api.rec.stop().catch(() => {});
+    state.rec.active = false;
+    if (hasCode(err, 'NO_MODEL')) openSettings('Download a speech model below, then click Record meeting again.');
+    else toast(`Could not start recording: ${errorText(err)}`, { error: true, ms: 8000 });
+  } finally {
+    state.rec.starting = false;
+    updateRecUi();
+  }
+}
+
+async function stopRecording() {
+  if (!state.rec.active) return;
+  const { recorder, noteId } = state.rec;
+  clearInterval(state.rec.timer);
+  $('btn-record').disabled = true;
+  $('btn-record-label').textContent = 'Finishing…';
+  $('rec-stop').disabled = true;
+  try {
+    await recorder.close();
+    await api.rec.stop(); // resolves after the last words are transcribed
+  } catch (err) {
+    toast(errorText(err), { error: true });
+  }
+  $('rec-stop').disabled = false;
+  Object.assign(state.rec, { active: false, noteId: null, recorder: null });
+  updateRecUi();
+  await refreshList();
+  if (state.note && state.note.id === noteId) {
+    await save();
+    state.note = null;
+    await openNote(noteId);
+  }
+  const done = await api.notes.get(noteId);
+  toast(done && done.transcript.length ? 'Recording stopped. Transcript saved.' : 'Recording stopped. No speech was detected.');
+}
+
+$('btn-record').addEventListener('click', () => (state.rec.active ? stopRecording() : startRecording()));
+$('rec-stop').addEventListener('click', stopRecording);
+$('rec-open').addEventListener('click', () => state.rec.noteId && openNote(state.rec.noteId));
+
+api.rec.onSegments(({ noteId, segments }) => {
+  if (!state.note || state.note.id !== noteId) return;
+  state.note.transcript = (state.note.transcript || []).concat(segments);
+  const body = $('transcript-body');
+  const stick = body.scrollHeight - body.scrollTop - body.clientHeight < 60;
+  $('transcript').hidden = false;
+  updateTranscriptHeader();
+  for (const s of segments) body.appendChild(segmentEl(s));
+  if (stick) body.scrollTop = body.scrollHeight;
+});
+
+api.rec.onError(({ message, fatal }) => {
+  toast(`Transcription problem: ${message}`, { error: true, ms: 8000 });
+  if (fatal) stopRecording();
+});
+
+api.meeting.onState((m) => {
+  state.meeting = m;
+  const apps = [m.zoomMeeting ? 'Zoom meeting in progress' : m.zoomRunning ? 'Zoom is open' : '', m.teamsRunning ? 'Teams is open' : ''].filter(Boolean);
+  $('meeting-status').textContent = apps.join(' · ');
+});
+
+api.meeting.onDetected(({ source }) => {
+  if (state.rec.active || state.rec.starting) return;
+  setBanner(`${source} meeting detected.`, 'Start transcribing', startRecording);
+});
+
+// ------------------------------------------------------------- AI summaries
+
+$('btn-summarize').addEventListener('click', async () => {
+  const n = state.note;
+  if (!n) return;
+  if (!state.settings.hasApiKey) {
+    openSettings('Add a Claude API key below to turn transcripts into summaries.');
+    return;
+  }
+  const btn = $('btn-summarize');
+  btn.disabled = true;
+  btn.textContent = 'Summarizing…';
+  try {
+    await save();
+    const summary = await api.ai.summarize(n.id);
+    if (!state.note || state.note.id !== n.id) {
+      // The user moved to another note while waiting: write straight to storage.
+      const fresh = await api.notes.get(n.id);
+      const ops = summaryToDelta(summary).ops.concat((fresh.content && fresh.content.ops) || []);
+      const text = `${summary.summary}\n${fresh.text || ''}`;
+      await api.notes.update(n.id, { content: { ops }, text });
+      toast('Summary added to the meeting note');
+    } else {
+      quill.updateContents({ ops: summaryToDelta(summary).ops }, 'user');
+      quill.setSelection(0, 0);
+      if (summary.title && /^(Zoom meeting|Teams meeting|Meeting) — /.test($('title').value)) {
+        $('title').value = summary.title;
+      }
+      markDirty();
+      await save();
+      toast('Summary added to the top of the note');
+    }
+  } catch (err) {
+    if (hasCode(err, 'NO_KEY')) openSettings('Add a Claude API key below to turn transcripts into summaries.');
+    else toast(errorText(err), { error: true, ms: 8000 });
+  } finally {
+    btn.textContent = 'Summarize with AI';
+    if (state.note) updateTranscriptHeader();
+  }
+});
+
+// ----------------------------------------------------------------- settings
+
+const downloads = new Map(); // model id -> {done,total}
+
+async function renderModels() {
+  const models = await api.models.list();
+  const list = $('model-list');
+  list.textContent = '';
+  for (const m of models) {
+    const row = document.createElement('div');
+    row.className = 'model';
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'model';
+    radio.checked = state.settings.modelId === m.id;
+    radio.disabled = !m.installed;
+    radio.setAttribute('aria-label', `Use ${m.name}`);
+    radio.addEventListener('change', async () => {
+      state.settings = { ...state.settings, ...(await api.settings.set({ modelId: m.id })) };
+      syncLanguageRow();
+    });
+    const info = document.createElement('div');
+    const name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = m.name;
+    const note = document.createElement('div');
+    note.className = 'muted small';
+    note.textContent = `${m.note} · ${m.downloadMB} MB download`;
+    info.append(name, note);
+    const ops = document.createElement('div');
+    ops.className = 'ops';
+    const p = downloads.get(m.id);
+    if (m.downloading || p) {
+      const bar = document.createElement('progress');
+      bar.max = 1;
+      if (p && p.total) bar.value = p.done / p.total;
+      const pct = document.createElement('span');
+      pct.className = 'muted small';
+      pct.textContent = p && p.total ? (p.done >= p.total ? 'Unpacking…' : `${Math.floor((p.done / p.total) * 100)}%`) : 'Starting…';
+      const cancel = document.createElement('button');
+      cancel.className = 'link';
+      cancel.textContent = 'Cancel';
+      cancel.onclick = () => api.models.cancel(m.id);
+      ops.append(bar, pct, cancel);
+    } else if (m.installed) {
+      const rm = document.createElement('button');
+      rm.className = 'link danger';
+      rm.textContent = 'Remove';
+      rm.onclick = async () => {
+        try {
+          await api.models.remove(m.id);
+        } catch (err) {
+          toast(errorText(err), { error: true });
+        }
+        renderModels();
+      };
+      ops.append(rm);
+    } else {
+      const dl = document.createElement('button');
+      dl.className = 'btn small-btn';
+      dl.textContent = 'Download';
+      dl.onclick = () => downloadModel(m.id);
+      ops.append(dl);
+    }
+    row.append(radio, info, ops);
+    list.appendChild(row);
+  }
+}
+
+async function downloadModel(id) {
+  downloads.set(id, { done: 0, total: 0 });
+  renderModels();
+  try {
+    const models = await api.models.install(id);
+    downloads.delete(id);
+    // Select the new model if the current choice is not usable yet.
+    if (!models.some((m) => m.id === state.settings.modelId && m.installed)) {
+      state.settings = { ...state.settings, ...(await api.settings.set({ modelId: id })) };
+      syncLanguageRow();
+    }
+    toast('Speech model ready');
+    $('settings-hint').hidden = true;
+  } catch (err) {
+    downloads.delete(id);
+    if (!/cancelled/i.test(errorText(err))) toast(`Model download failed: ${errorText(err)}`, { error: true, ms: 8000 });
+  }
+  renderModels();
+}
+
+let progressPaint = 0;
+api.models.onProgress((p) => {
+  if (!downloads.has(p.id)) return;
+  downloads.set(p.id, p);
+  const now = Date.now();
+  if ($('settings').open && now - progressPaint > 300) {
+    progressPaint = now;
+    renderModels();
+  }
+});
+
+function syncLanguageRow() {
+  const english = state.settings.modelId.endsWith('.en');
+  $('set-language').disabled = english;
+  $('set-language').value = english ? 'en' : state.settings.language;
+}
+
+function syncKeyUi() {
+  $('btn-remove-key').hidden = !state.settings.hasApiKey;
+  $('set-api-key').placeholder = state.settings.hasApiKey ? 'Key saved' : 'sk-ant-…';
+  $('key-status').textContent = state.settings.hasApiKey
+    ? 'A key is saved, encrypted by this computer’s keychain.'
+    : 'No key saved. Create one at platform.claude.com.';
+}
+
+async function fillMicList() {
+  const sel = $('set-mic');
+  const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+  sel.length = 1;
+  devices.forEach((d, i) => {
+    const o = document.createElement('option');
+    o.value = d.deviceId;
+    o.textContent = d.label || `Microphone ${i + 1}`;
+    sel.appendChild(o);
+  });
+  sel.value = state.settings.micDeviceId;
+  if (sel.selectedIndex < 0) sel.value = '';
+}
+
+async function openSettings(hint) {
+  state.settings = await api.settings.get();
+  $('settings-hint').hidden = !hint;
+  $('settings-hint').textContent = hint || '';
+  $('set-system-audio').checked = state.settings.captureSystemAudio;
+  $('set-autodetect').checked = state.settings.autoDetectMeetings;
+  $('set-summary-model').value = state.settings.summaryModel;
+  $('set-mac-method').value = state.settings.macCaptureMethod;
+  $('mac-method-row').hidden = $('mac-method-note').hidden = state.settings.platform !== 'darwin';
+  $('set-api-key').value = '';
+  $('about').textContent = `Note App ${state.settings.version}. Notes are stored on this computer.`;
+  syncLanguageRow();
+  syncKeyUi();
+  await Promise.all([renderModels(), fillMicList()]);
+  if (!$('settings').open) $('settings').showModal();
+}
+$('btn-settings').addEventListener('click', () => openSettings());
+
+function bindSetting(id, key, read) {
+  $(id).addEventListener('change', async (e) => {
+    state.settings = { ...state.settings, ...(await api.settings.set({ [key]: read(e.target) })) };
+  });
+}
+bindSetting('set-language', 'language', (el) => el.value);
+bindSetting('set-mic', 'micDeviceId', (el) => el.value);
+bindSetting('set-system-audio', 'captureSystemAudio', (el) => el.checked);
+bindSetting('set-autodetect', 'autoDetectMeetings', (el) => el.checked);
+bindSetting('set-summary-model', 'summaryModel', (el) => el.value);
+bindSetting('set-mac-method', 'macCaptureMethod', (el) => el.value);
+
+$('btn-save-key').addEventListener('click', async () => {
+  const key = $('set-api-key').value.trim();
+  if (!key) return;
+  try {
+    state.settings.hasApiKey = await api.settings.setApiKey(key);
+    $('set-api-key').value = '';
+    $('settings-hint').hidden = true;
+    toast('API key saved');
+  } catch (err) {
+    toast(errorText(err), { error: true });
+  }
+  syncKeyUi();
+});
+$('btn-remove-key').addEventListener('click', async () => {
+  state.settings.hasApiKey = await api.settings.setApiKey('');
+  syncKeyUi();
+});
+
+// --------------------------------------------------------------------- boot
+
+api.app.onMenu((cmd) => {
+  if (cmd === 'new-note') newNote();
+  else if (cmd === 'toggle-record') $('btn-record').click();
+  else if (cmd === 'export') exportNote();
+  else if (cmd === 'settings') openSettings();
+  else if (cmd === 'search') $('search').focus();
+});
+
+window.addEventListener('beforeunload', () => {
+  if (state.dirty) save();
+});
+window.addEventListener('blur', save);
+
+(async function init() {
+  state.settings = await api.settings.get();
+  document.body.classList.toggle('mac', state.settings.platform === 'darwin');
+  state.meeting = await api.meeting.detect();
+  await refreshList();
+  if (state.notes.length) await openNote(state.notes[0].id);
+})();

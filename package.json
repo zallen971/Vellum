@@ -1,0 +1,84 @@
+{
+  "name": "note-app",
+  "version": "1.0.0",
+  "description": "Notes app with on-device meeting transcription for Zoom and Teams",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/unit.test.js",
+    "test:e2e": "node tests/e2e.js",
+    "pack": "electron-builder --dir --publish never",
+    "dist": "electron-builder --publish never"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zallen971/Note-App.git"
+  },
+  "author": "Note App",
+  "license": "UNLICENSED",
+  "bugs": {
+    "url": "https://github.com/zallen971/Note-App/issues"
+  },
+  "homepage": "https://github.com/zallen971/Note-App#readme",
+  "devDependencies": {
+    "electron": "^45.3.2",
+    "electron-builder": "^26.18.0",
+    "playwright": "^1.63.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0",
+    "quill": "^2.0.3",
+    "sherpa-onnx-node": "^2.0.1",
+    "tar": "^7.5.23",
+    "unbzip2-stream": "^1.4.3"
+  },
+  "productName": "Note App",
+  "private": true,
+  "build": {
+    "appId": "com.noteapp.desktop",
+    "productName": "Note App",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/sherpa-onnx-*/**"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Note App uses the microphone to transcribe what you say in meetings.",
+        "NSAudioCaptureUsageDescription": "Note App captures computer audio to transcribe what other meeting participants say.",
+        "NSScreenCaptureUsageDescription": "Note App needs this permission to capture computer audio during meetings. The screen itself is not recorded."
+      },
+      "identity": "-"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office"
+    }
+  }
+}
