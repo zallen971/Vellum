@@ -7,7 +7,8 @@ computer; meeting audio is never uploaded.
 ## What it does
 
 - **Notes** — rich-text editor (headings, lists, checklists, quotes, code, links),
-  instant search across notes and transcripts, pinning, Trash, Markdown export.
+  folders, instant search across notes and transcripts, pinning, Trash, Markdown
+  export.
   Notes save automatically and are stored as files on your computer.
 - **Meeting transcription** — click **Record meeting** during a call. The app
   captures your microphone plus the computer's audio output (the other

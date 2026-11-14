@@ -9,6 +9,14 @@ class NoteStore {
     this.dir = dir;
     fs.mkdirSync(dir, { recursive: true });
     this.notes = new Map();
+    this.foldersFile = path.join(dir, '..', 'folders.json');
+    this.folders = [];
+    try {
+      const f = JSON.parse(fs.readFileSync(this.foldersFile, 'utf8'));
+      if (Array.isArray(f)) this.folders = f.filter((x) => x && x.id && typeof x.name === 'string');
+    } catch {
+      // no folders yet
+    }
     for (const f of fs.readdirSync(dir)) {
       if (!f.endsWith('.json')) continue;
       try {
@@ -42,6 +50,7 @@ class NoteStore {
       pinned: !!n.pinned,
       trashed: !!n.trashed,
       kind: n.kind,
+      folderId: n.folderId || null,
       meeting: n.meeting || null,
       hasTranscript: !!(n.transcript && n.transcript.length),
     };
@@ -55,6 +64,7 @@ class NoteStore {
       if (filter === 'trash' ? !n.trashed : n.trashed) continue;
       if (filter === 'meetings' && n.kind !== 'meeting') continue;
       if (filter === 'pinned' && !n.pinned) continue;
+      if (filter.startsWith('folder:') && n.folderId !== filter.slice(7)) continue;
       if (terms.length) {
         const hay = `${n.title}\n${n.text || ''}\n${(n.transcript || [])
           .map((s) => s.text)
@@ -83,10 +93,12 @@ class NoteStore {
       trashed: false,
       transcript: [],
       meeting: null,
+      folderId: null,
       ...fields,
       createdAt: now,
       updatedAt: now,
     };
+    note.folderId = this.validFolder(note.folderId);
     this.notes.set(note.id, note);
     this._write(note);
     return note;
@@ -98,6 +110,7 @@ class NoteStore {
     for (const k of ['title', 'content', 'text', 'pinned', 'trashed', 'meeting', 'transcript', 'kind']) {
       if (k in patch) note[k] = patch[k];
     }
+    if ('folderId' in patch) note.folderId = this.validFolder(patch.folderId);
     if (touch) note.updatedAt = Date.now();
     this._write(note);
     return note;
@@ -116,6 +129,64 @@ class NoteStore {
     if (!this.notes.has(id)) return;
     this.notes.delete(id);
     fs.rmSync(this._file(id), { force: true });
+  }
+
+  // ---- folders (a flat list; a note is in at most one folder)
+
+  validFolder(id) {
+    return this.folders.some((f) => f.id === id) ? id : null;
+  }
+
+  _writeFolders() {
+    const tmp = `${this.foldersFile}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(this.folders));
+    fs.renameSync(tmp, this.foldersFile);
+  }
+
+  _folderName(name, exceptId) {
+    const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!clean) throw new Error('Enter a folder name.');
+    if (this.folders.some((f) => f.id !== exceptId && f.name.toLowerCase() === clean.toLowerCase())) {
+      throw new Error(`A folder named "${clean}" already exists.`);
+    }
+    return clean;
+  }
+
+  listFolders() {
+    const counts = new Map();
+    for (const n of this.notes.values()) {
+      if (n.folderId && !n.trashed) counts.set(n.folderId, (counts.get(n.folderId) || 0) + 1);
+    }
+    return this.folders
+      .map((f) => ({ ...f, count: counts.get(f.id) || 0 }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  }
+
+  createFolder(name) {
+    const folder = { id: crypto.randomUUID(), name: this._folderName(name) };
+    this.folders.push(folder);
+    this._writeFolders();
+    return folder;
+  }
+
+  renameFolder(id, name) {
+    const folder = this.folders.find((f) => f.id === id);
+    if (!folder) throw new Error('Folder not found');
+    folder.name = this._folderName(name, id);
+    this._writeFolders();
+    return folder;
+  }
+
+  /** Deletes the folder only; its notes are kept and become unfiled. */
+  deleteFolder(id) {
+    this.folders = this.folders.filter((f) => f.id !== id);
+    this._writeFolders();
+    for (const n of this.notes.values()) {
+      if (n.folderId === id) {
+        n.folderId = null;
+        this._write(n);
+      }
+    }
   }
 
   emptyTrash() {

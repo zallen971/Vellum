@@ -103,7 +103,7 @@ function startWorker(options) {
   });
 }
 
-async function recStart({ noteId, source }) {
+async function recStart({ noteId, source, folderId }) {
   if (rec.active) throw new Error('A recording is already in progress.');
   const s = settings.all();
   if (!models.isInstalled(s.modelId)) {
@@ -126,7 +126,7 @@ async function recStart({ noteId, source }) {
   const meeting = { source: source || 'Meeting', startedAt, endedAt: null };
   if (!note) {
     const when = new Date(startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-    note = store.create({ title: `${meeting.source} — ${when}`, kind: 'meeting', meeting });
+    note = store.create({ title: `${meeting.source} — ${when}`, kind: 'meeting', meeting, folderId: folderId || null });
   } else {
     note = store.update(note.id, { kind: 'meeting', meeting });
   }
@@ -202,7 +202,13 @@ function handle(channel, fn) {
 function registerIpc() {
   handle('notes:list', (opts) => store.list(opts));
   handle('notes:get', (id) => store.get(id));
-  handle('notes:create', (fields) => store.create(fields && typeof fields === 'object' ? { title: String(fields.title || '') } : {}));
+  handle('notes:create', (fields) =>
+    store.create(fields && typeof fields === 'object' ? { title: String(fields.title || ''), folderId: fields.folderId || null } : {}),
+  );
+  handle('folders:list', () => store.listFolders());
+  handle('folders:create', (name) => store.createFolder(name));
+  handle('folders:rename', (id, name) => store.renameFolder(id, name));
+  handle('folders:delete', (id) => store.deleteFolder(id));
   handle('notes:update', (id, patch) => NoteStore.meta(store.update(id, patch)));
   handle('notes:delete', (id) => store.remove(id));
   handle('notes:emptyTrash', () => store.emptyTrash());

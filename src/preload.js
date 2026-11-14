@@ -18,6 +18,12 @@ contextBridge.exposeInMainWorld('api', {
     emptyTrash: invoke('notes:emptyTrash'),
     exportFile: invoke('notes:export'),
   },
+  folders: {
+    list: invoke('folders:list'),
+    create: invoke('folders:create'),
+    rename: invoke('folders:rename'),
+    remove: invoke('folders:delete'),
+  },
   settings: {
     get: invoke('settings:get'),
     set: invoke('settings:set'),

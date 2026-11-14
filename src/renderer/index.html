@@ -20,6 +20,8 @@
       <button data-filter="pinned">Pinned</button>
       <button data-filter="trash">Trash</button>
     </nav>
+    <div class="section-head"><span>Folders</span><button id="btn-new-folder" class="link" title="New folder" aria-label="New folder">+</button></div>
+    <nav id="folders"></nav>
     <div class="spacer"></div>
     <div id="meeting-status" class="muted small"></div>
     <button id="btn-settings" class="btn ghost">Settings</button>
@@ -31,6 +33,7 @@
       <input id="search" type="search" placeholder="Search notes and transcripts" autocomplete="off" spellcheck="false">
     </div>
     <div id="trash-bar" hidden><span class="muted small">Notes in Trash stay until you empty it.</span><button id="btn-empty-trash" class="link danger">Empty Trash</button></div>
+    <div id="folder-bar" hidden><span id="folder-bar-name" class="strong-text"></span><span><button id="btn-rename-folder" class="link">Rename</button><button id="btn-delete-folder" class="link danger">Delete folder</button></span></div>
     <ul id="note-list"></ul>
     <div id="list-empty" class="muted" hidden></div>
   </section>
@@ -62,6 +65,7 @@
       <header id="note-header">
         <input id="title" type="text" placeholder="Untitled" spellcheck="true">
         <div class="actions">
+          <select id="folder-select" title="Move to folder" aria-label="Folder"></select>
           <button id="btn-pin" class="link" title="Keep at the top of the list">Pin</button>
           <button id="btn-export" class="link">Export</button>
           <button id="btn-restore" class="link" hidden>Restore</button>

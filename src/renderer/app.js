@@ -8,6 +8,7 @@ const state = {
   filter: 'all',
   query: '',
   notes: [],
+  folders: [],
   note: null, // full note open in the editor
   dirty: false,
   saveTimer: null,
@@ -143,9 +144,12 @@ function renderList() {
   if (!state.notes.length) {
     empty.textContent = state.query
       ? 'No notes match your search.'
-      : { all: 'No notes yet.', meetings: 'No meeting notes yet.', pinned: 'No pinned notes.', trash: 'Trash is empty.' }[state.filter];
+      : { all: 'No notes yet.', meetings: 'No meeting notes yet.', pinned: 'No pinned notes.', trash: 'Trash is empty.' }[state.filter] || 'This folder is empty.';
   }
   $('trash-bar').hidden = !(state.filter === 'trash' && state.notes.length);
+  const folder = currentFolder();
+  $('folder-bar').hidden = !folder;
+  if (folder) $('folder-bar-name').textContent = folder.name;
 }
 
 $('note-list').addEventListener('click', (e) => {
@@ -162,14 +166,163 @@ $('search').addEventListener('input', (e) => {
   }, 150);
 });
 
-$('filters').addEventListener('click', async (e) => {
-  const btn = e.target.closest('button');
-  if (!btn) return;
+async function setFilter(filter) {
   await save();
-  state.filter = btn.dataset.filter;
-  for (const b of $('filters').children) b.classList.toggle('active', b === btn);
+  state.filter = filter;
+  for (const b of document.querySelectorAll('#filters button, #folders button')) {
+    b.classList.toggle('active', b.dataset.filter === filter);
+  }
   await refreshList();
   if (state.note && !state.notes.some((n) => n.id === state.note.id)) showNote(null);
+}
+
+$('filters').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (btn) setFilter(btn.dataset.filter);
+});
+
+// ------------------------------------------------------------------ folders
+
+function currentFolderId() {
+  return state.filter.startsWith('folder:') ? state.filter.slice(7) : null;
+}
+
+function currentFolder() {
+  const id = currentFolderId();
+  return id ? state.folders.find((f) => f.id === id) || null : null;
+}
+
+async function refreshFolders() {
+  state.folders = await api.folders.list();
+  const nav = $('folders');
+  nav.textContent = '';
+  if (!state.folders.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = 'No folders yet';
+    nav.appendChild(empty);
+  }
+  for (const f of state.folders) {
+    const btn = document.createElement('button');
+    btn.dataset.filter = `folder:${f.id}`;
+    btn.classList.toggle('active', state.filter === btn.dataset.filter);
+    const name = document.createElement('span');
+    name.className = 'fname';
+    name.textContent = f.name;
+    const count = document.createElement('span');
+    count.className = 'count';
+    count.textContent = f.count || '';
+    btn.append(name, count);
+    nav.appendChild(btn);
+  }
+  renderFolderSelect();
+}
+
+function renderFolderSelect() {
+  const sel = $('folder-select');
+  sel.textContent = '';
+  const none = document.createElement('option');
+  none.value = '';
+  none.textContent = 'No folder';
+  sel.appendChild(none);
+  for (const f of state.folders) {
+    const o = document.createElement('option');
+    o.value = f.id;
+    o.textContent = f.name;
+    sel.appendChild(o);
+  }
+  sel.value = (state.note && state.note.folderId) || '';
+  if (sel.selectedIndex < 0) sel.value = '';
+}
+
+$('folders').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (btn) setFilter(btn.dataset.filter);
+});
+
+/** Shows a text box in the sidebar; resolves with the typed name or null. */
+function askFolderName(initial, replaceEl) {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 60;
+    input.placeholder = 'Folder name';
+    input.value = initial || '';
+    input.setAttribute('aria-label', 'Folder name');
+    const nav = $('folders');
+    const empty = nav.querySelector('.empty');
+    if (empty) empty.remove();
+    if (replaceEl) replaceEl.replaceWith(input);
+    else nav.appendChild(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      resolve(value);
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') finish(input.value.trim() || null);
+      else if (e.key === 'Escape') finish(null);
+    });
+    input.addEventListener('blur', () => finish(input.value.trim() || null));
+  });
+}
+
+$('btn-new-folder').addEventListener('click', async () => {
+  if ($('folders').querySelector('input')) return;
+  const name = await askFolderName('');
+  let created = null;
+  if (name) {
+    try {
+      created = await api.folders.create(name);
+    } catch (err) {
+      toast(errorText(err), { error: true });
+    }
+  }
+  await refreshFolders();
+  if (created) setFilter(`folder:${created.id}`);
+});
+
+$('btn-rename-folder').addEventListener('click', async () => {
+  const folder = currentFolder();
+  if (!folder || $('folders').querySelector('input')) return;
+  const name = await askFolderName(folder.name, $('folders').querySelector('button.active'));
+  if (name && name !== folder.name) {
+    try {
+      await api.folders.rename(folder.id, name);
+    } catch (err) {
+      toast(errorText(err), { error: true });
+    }
+  }
+  await refreshFolders();
+  renderList();
+});
+
+$('btn-delete-folder').addEventListener('click', async () => {
+  const folder = currentFolder();
+  if (!folder) return;
+  const msg = folder.count
+    ? `Delete the folder "${folder.name}"? Its ${folder.count} note(s) are kept and move to All notes.`
+    : `Delete the folder "${folder.name}"?`;
+  if (!window.confirm(msg)) return;
+  await api.folders.remove(folder.id);
+  if (state.note && state.note.folderId === folder.id) state.note.folderId = null;
+  await refreshFolders();
+  setFilter('all');
+});
+
+$('folder-select').addEventListener('change', async (e) => {
+  if (!state.note) return;
+  const folderId = e.target.value || null;
+  state.note.folderId = folderId;
+  await api.notes.update(state.note.id, { folderId });
+  const target = state.folders.find((f) => f.id === folderId);
+  toast(target ? `Moved to ${target.name}` : 'Removed from folder');
+  await refreshFolders();
+  await refreshList();
+  if (!state.notes.some((n) => n.id === state.note.id)) showNote(null);
 });
 
 // --------------------------------------------------------------- note view
@@ -199,6 +352,8 @@ function showNote(note) {
   $('title').readOnly = readOnly;
   $('btn-restore').hidden = !readOnly;
   $('btn-pin').hidden = readOnly;
+  $('folder-select').hidden = readOnly;
+  renderFolderSelect();
   $('btn-delete').textContent = readOnly ? 'Delete forever' : 'Delete';
   renderMeta();
   renderTranscript();
@@ -279,12 +434,13 @@ $('btn-copy-transcript').addEventListener('click', async () => {
 
 async function newNote() {
   await save();
-  if (state.filter !== 'all') $('filters').querySelector('[data-filter=all]').click();
-  if (state.query) {
-    state.query = '';
-    $('search').value = '';
-  }
-  const note = await api.notes.create({});
+  // A new note goes into the folder being viewed; from any other view, show All notes.
+  const folderId = currentFolder() ? currentFolderId() : null;
+  state.query = '';
+  $('search').value = '';
+  if (!folderId && state.filter !== 'all') await setFilter('all');
+  const note = await api.notes.create({ folderId });
+  await refreshFolders();
   await refreshList();
   showNote(note);
   $('title').focus();
@@ -316,6 +472,7 @@ $('btn-delete').addEventListener('click', async () => {
   }
   showNote(null);
   refreshList();
+  refreshFolders();
 });
 
 $('btn-restore').addEventListener('click', async () => {
@@ -324,6 +481,7 @@ $('btn-restore').addEventListener('click', async () => {
   toast('Note restored');
   showNote(null);
   refreshList();
+  refreshFolders();
 });
 
 $('btn-empty-trash').addEventListener('click', async () => {
@@ -331,6 +489,7 @@ $('btn-empty-trash').addEventListener('click', async () => {
   await api.notes.emptyTrash();
   showNote(null);
   refreshList();
+  refreshFolders();
 });
 
 async function exportNote() {
@@ -396,7 +555,7 @@ async function startRecording() {
       micDeviceId: state.settings.micDeviceId,
       captureSystemAudio: state.settings.captureSystemAudio,
     });
-    const { noteId, startedAt } = await api.rec.start({ source: meetingSource() });
+    const { noteId, startedAt } = await api.rec.start({ source: meetingSource(), folderId: currentFolderId() });
     recorder.begin();
     Object.assign(state.rec, { active: true, noteId, startedAt, recorder });
 
@@ -419,11 +578,10 @@ async function startRecording() {
       $('rec-time').textContent = formatTime((Date.now() - state.rec.startedAt) / 1000);
     }, 500);
     $('rec-time').textContent = '00:00';
-    if (state.filter === 'trash' || state.query) {
-      state.query = '';
-      $('search').value = '';
-      $('filters').querySelector('[data-filter=all]').click();
-    }
+    state.query = '';
+    $('search').value = '';
+    if (state.filter === 'trash' || state.filter === 'pinned') await setFilter('all');
+    await refreshFolders();
     await refreshList();
     state.note = null;
     await openNote(noteId);
@@ -732,6 +890,7 @@ window.addEventListener('blur', save);
   state.settings = await api.settings.get();
   document.body.classList.toggle('mac', state.settings.platform === 'darwin');
   state.meeting = await api.meeting.detect();
+  await refreshFolders();
   await refreshList();
   if (state.notes.length) await openNote(state.notes[0].id);
 })();

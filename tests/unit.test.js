@@ -37,6 +37,35 @@ test('notes persist, search and trash', () => {
   assert.throws(() => store._file('../x'), /Invalid/);
 });
 
+test('folders hold notes and survive reload', () => {
+  const dir = path.join(tmp(), 'notes');
+  let store = new NoteStore(dir);
+  const work = store.createFolder('  Work  ');
+  assert.equal(work.name, 'Work');
+  assert.throws(() => store.createFolder('work'), /already exists/);
+  assert.throws(() => store.createFolder('   '), /Enter a folder name/);
+  const a = store.create({ title: 'In folder', folderId: work.id });
+  const b = store.create({ title: 'Loose', folderId: 'not-a-folder' });
+  assert.equal(b.folderId, null);
+
+  store = new NoteStore(dir);
+  assert.deepEqual(store.listFolders().map((f) => [f.name, f.count]), [['Work', 1]]);
+  assert.deepEqual(store.list({ filter: `folder:${work.id}` }).map((n) => n.title), ['In folder']);
+  assert.equal(store.list().length, 2);
+  store.update(b.id, { folderId: work.id });
+  assert.equal(store.listFolders()[0].count, 2);
+  store.update(a.id, { trashed: true });
+  assert.equal(store.listFolders()[0].count, 1);
+  store.renameFolder(work.id, 'Clients');
+  assert.equal(new NoteStore(dir).listFolders()[0].name, 'Clients');
+
+  store.deleteFolder(work.id);
+  store = new NoteStore(dir);
+  assert.equal(store.listFolders().length, 0);
+  assert.equal(store.get(b.id).folderId, null); // notes are kept, just unfiled
+  assert.equal(store.list().length, 1);
+});
+
 test('a corrupt note file does not break loading', () => {
   const dir = tmp();
   new NoteStore(dir).create({ title: 'ok' });

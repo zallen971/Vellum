@@ -68,6 +68,33 @@ const path = require('path');
   await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 2);
   await shot('notes.png');
 
+  // folders: create, file a note, new note lands in the open folder, rename, delete
+  page.on('dialog', (d) => d.accept());
+  await page.click('#btn-new-folder');
+  await page.fill('#folders input', 'Work');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#folders button.active:has-text("Work")');
+  await page.waitForSelector('#list-empty:has-text("This folder is empty")');
+  await page.click('[data-filter=all]');
+  await page.click('#note-list li:has-text("Quarterly")');
+  await page.waitForFunction(() => document.querySelector('#title').value === 'Quarterly plan');
+  await page.selectOption('#folder-select', { label: 'Work' });
+  await page.waitForFunction(() => document.querySelector('#folders button .count').textContent === '1');
+  await page.click('#folders button:has-text("Work")');
+  await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 1);
+  await page.click('#btn-new');
+  await page.fill('#title', 'Standup');
+  await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 2 && document.querySelector('#folders button .count').textContent === '2');
+  assert.equal(await page.locator('#folder-select option:checked').textContent(), 'Work');
+  await shot('folders.png');
+  await page.click('#btn-rename-folder');
+  await page.fill('#folders input', 'Clients');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('#folder-bar-name').textContent === 'Clients');
+  await page.click('#btn-delete-folder');
+  await page.waitForSelector('#folders .empty');
+  await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 3);
+
   // settings dialog lists models
   await page.click('#btn-settings');
   await page.waitForSelector('#model-list .model');
