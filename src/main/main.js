@@ -427,7 +427,7 @@ function publicSettings() {
   const s = settings.all();
   return {
     ...s,
-    hasApiKey: settings.hasApiKey() || !!testSummary,
+    hasApiKey: settings.hasApiKey() || !!testSummary || !!testAnswer,
     msSignedIn: !!settings.getSecret('ms-token'),
     dataDir: dataDir(),
     dataDirIsDefault: !s.dataDir,
