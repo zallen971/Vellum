@@ -17,13 +17,15 @@ port.on('message', (e) => {
       send({ type: 'ready' });
     } else if (msg.type === 'audio') {
       if (!engine) return;
-      const samples = new Float32Array(msg.buffer);
-      const segments = engine.feed(samples);
-      if (segments.length) send({ type: 'segments', segments });
+      const out = engine.feed({
+        me: msg.me ? new Float32Array(msg.me) : null,
+        others: msg.others ? new Float32Array(msg.others) : null,
+      });
+      if (out.segments.length || out.retract.length) send({ type: 'segments', ...out });
     } else if (msg.type === 'stop') {
-      const segments = engine ? engine.finish() : [];
+      const out = engine ? engine.finish() : { segments: [], retract: [] };
       engine = null;
-      send({ type: 'done', segments });
+      send({ type: 'done', ...out });
     }
   } catch (err) {
     send({ type: 'error', message: String((err && err.message) || err) });

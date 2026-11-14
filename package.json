@@ -1,6 +1,6 @@
 {
   "name": "note-app",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Notes app with on-device meeting transcription for Zoom and Teams",
   "main": "src/main/main.js",
   "scripts": {
@@ -27,6 +27,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
+    "docx": "^9.15.4",
+    "electron-updater": "^6.8.11",
     "quill": "^2.0.3",
     "sherpa-onnx-node": "^2.0.1",
     "tar": "^7.5.23",
@@ -51,8 +53,7 @@
     "mac": {
       "category": "public.app-category.productivity",
       "target": [
-        "dmg",
-        "zip"
+        "dmg"
       ],
       "hardenedRuntime": true,
       "entitlements": "build/entitlements.mac.plist",
@@ -62,7 +63,8 @@
         "NSAudioCaptureUsageDescription": "Note App captures computer audio to transcribe what other meeting participants say.",
         "NSScreenCaptureUsageDescription": "Note App needs this permission to capture computer audio during meetings. The screen itself is not recorded."
       },
-      "identity": "-"
+      "identity": "-",
+      "artifactName": "Note-App-${version}-${arch}.${ext}"
     },
     "win": {
       "target": [
@@ -72,13 +74,21 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Note-App-Setup-${version}.${ext}"
     },
     "linux": {
       "target": [
         "AppImage"
       ],
       "category": "Office"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "zallen971",
+        "repo": "Note-App"
+      }
+    ]
   }
 }

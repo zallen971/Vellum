@@ -18,7 +18,10 @@ const path = require('path');
   const withAudio = !!(modelsSrc && wav);
   if (withAudio) {
     fs.cpSync(modelsSrc, path.join(userData, 'models'), { recursive: true });
-    fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({ modelId: 'tiny.en' }));
+    fs.writeFileSync(
+      path.join(userData, 'settings.json'),
+      JSON.stringify({ modelId: 'tiny.en', saveAudio: true, vocabulary: 'lovely child = Lovely Child' }),
+    );
   }
   const args = [path.join(__dirname, '..'), '--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'];
   if (withAudio) args.push(`--use-file-for-fake-audio-capture=${wav}%noloop`);
@@ -95,6 +98,37 @@ const path = require('path');
   await page.waitForSelector('#folders .empty');
   await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 3);
 
+  // tags: add, filter from the sidebar, find by search, remove
+  await page.click('#note-list li:has-text("Quarterly")');
+  await page.waitForFunction(() => document.querySelector('#title').value === 'Quarterly plan');
+  await page.fill('#tag-input', 'Planning');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#tags button:has-text("#planning")');
+  await page.click('#tags button:has-text("#planning")');
+  await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 1);
+  await page.click('#tags button:has-text("#planning")');
+  await page.fill('#search', '#plan');
+  await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 1);
+  await page.fill('#search', '');
+  await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 3);
+  await page.click('#tag-chips .x');
+  await page.waitForFunction(() => !document.querySelector('#tags button'));
+
+  // a picture can be put in a note (stored inside it, scaled down)
+  await page.click('.ql-editor');
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 3200;
+    c.height = 200;
+    c.getContext('2d').fillRect(0, 0, 3200, 200);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const dt = new DataTransfer();
+    dt.items.add(new File([blob], 'wide.png', { type: 'image/png' }));
+    document.querySelector('.ql-editor').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await page.waitForSelector('.ql-editor img');
+  assert.equal(await page.evaluate(() => document.querySelector('.ql-editor img').naturalWidth), 1600);
+
   // settings dialog lists models
   await page.click('#btn-settings');
   await page.waitForSelector('#model-list .model');
@@ -114,12 +148,46 @@ const path = require('path');
     console.log('transcript:', text);
     assert.match(text, /lovely child/);
     assert.match(await page.inputValue('#title'), /^Meeting — /);
+    // speaker label, custom vocabulary, saved audio with click-to-play
+    // The test rig plays the same recording into the microphone and the computer
+    // audio, so the echo filter must keep exactly one copy, credited to "Others".
+    assert.equal(await page.textContent('#transcript-body .seg .who'), 'Others');
+    assert.equal((await page.textContent('#transcript-body')).match(/dishonored bosom/gi).length, 1);
+    assert.match(await page.textContent('#transcript-body'), /Lovely Child/);
+    await page.waitForFunction(() => {
+      const p = document.querySelector('#player');
+      return !p.hidden && p.duration > 5 && Number.isFinite(p.duration);
+    });
+    await page.evaluate(() => {
+      document.querySelector('#player').muted = true;
+    });
+    await page.click('#transcript-body .seg time');
+    await page.waitForFunction(() => !document.querySelector('#player').paused);
+    await page.evaluate(() => document.querySelector('#player').pause());
+    // correct a transcript line by typing over it
+    const line = page.locator('#transcript-body .seg .txt').first();
+    await line.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' EDITED');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.activeElement.className !== 'txt');
+    if (process.env.NOTEAPP_TEST_ANSWER) {
+      await page.click('#ask-tab');
+      await page.fill('#ask-input', 'What was decided?');
+      await page.keyboard.press('Enter');
+      await page.waitForSelector(`#ask-log .a:has-text("${process.env.NOTEAPP_TEST_ANSWER}")`);
+      await page.click('#transcript-toggle');
+    }
     // transcript is searchable and persisted
     await page.fill('#search', 'dishonored bosom');
     await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 1);
     const files = fs.readdirSync(path.join(userData, 'notes')).map((f) => JSON.parse(fs.readFileSync(path.join(userData, 'notes', f), 'utf8')));
     const meeting = files.find((n) => n.kind === 'meeting');
     assert.ok(meeting.transcript.length >= 1 && meeting.meeting.endedAt);
+    assert.match(meeting.transcript[0].text, / EDITED/);
+    assert.equal(meeting.transcript[0].speaker, 'others');
+    const wav = fs.statSync(path.join(userData, 'audio', `${meeting.id}.wav`));
+    assert.ok(wav.size > 16000 * 2 * 5, 'audio file holds the recording');
     await page.fill('#search', '');
     await page.click('#btn-summarize');
     if (process.env.NOTEAPP_TEST_SUMMARY) {

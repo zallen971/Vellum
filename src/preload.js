@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('api', {
     remove: invoke('notes:delete'),
     emptyTrash: invoke('notes:emptyTrash'),
     exportFile: invoke('notes:export'),
+    editSegment: invoke('notes:editSegment'),
+    deleteAudio: invoke('notes:deleteAudio'),
   },
   folders: {
     list: invoke('folders:list'),
@@ -24,6 +26,15 @@ contextBridge.exposeInMainWorld('api', {
     rename: invoke('folders:rename'),
     remove: invoke('folders:delete'),
   },
+  tags: { list: invoke('tags:list') },
+  data: {
+    choose: invoke('data:choose'),
+    reset: invoke('data:reset'),
+    reveal: invoke('data:reveal'),
+    onChanged: on('data:changed'),
+  },
+  calendar: { signIn: invoke('calendar:signIn'), signOut: invoke('calendar:signOut') },
+  update: { install: invoke('update:install'), onReady: on('update:ready'), onAvailable: on('update:available') },
   settings: {
     get: invoke('settings:get'),
     set: invoke('settings:set'),
@@ -40,7 +51,7 @@ contextBridge.exposeInMainWorld('api', {
     start: invoke('rec:start'),
     stop: invoke('rec:stop'),
     state: invoke('rec:state'),
-    sendAudio: (buffer) => ipcRenderer.send('rec:audio', buffer),
+    sendAudio: (payload) => ipcRenderer.send('rec:audio', payload),
     onSegments: on('rec:segments'),
     onError: on('rec:error'),
   },
@@ -49,7 +60,7 @@ contextBridge.exposeInMainWorld('api', {
     onDetected: on('meeting:detected'),
     onState: on('meeting:state'),
   },
-  ai: { summarize: invoke('ai:summarize') },
+  ai: { summarize: invoke('ai:summarize'), ask: invoke('ai:ask'), clearQuestions: invoke('ai:clearQuestions') },
   app: {
     openExternal: invoke('app:openExternal'),
     openPrivacySettings: invoke('app:openPrivacySettings'),

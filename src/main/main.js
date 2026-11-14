@@ -11,24 +11,37 @@ const {
   dialog,
   shell,
   net,
+  protocol,
   utilityProcess,
   systemPreferences,
   Notification,
   Menu,
+  Tray,
+  globalShortcut,
+  nativeImage,
   nativeTheme,
 } = require('electron');
 const { NoteStore } = require('./store');
 const { Settings } = require('./settings');
 const { ModelManager } = require('./models');
+const { WavWriter, serveFile } = require('./audio-file');
+const { parseVocabulary, applyVocabulary } = require('./vocab');
+const { Calendar } = require('./calendar');
+const { hasNotes, migrate } = require('./data-dir');
 const meetingDetect = require('./meeting-detect');
+
+const RELEASES = { owner: 'zallen971', repo: 'Note-App' };
+const GLOBAL_SHORTCUT = 'CommandOrControl+Alt+R';
 
 if (process.env.NOTEAPP_USER_DATA) app.setPath('userData', process.env.NOTEAPP_USER_DATA);
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
 const settings = new Settings(app.getPath('userData'));
-// Automated tests (unpackaged runs only) can supply a canned AI summary.
-const testSummary = !app.isPackaged && process.env.NOTEAPP_TEST_SUMMARY;
+// Hooks for automated tests; ignored in installed builds.
+const testEnv = app.isPackaged ? {} : process.env;
+const testSummary = testEnv.NOTEAPP_TEST_SUMMARY;
+const testAnswer = testEnv.NOTEAPP_TEST_ANSWER;
 
 // System-audio capture needs Chromium feature flags, set before the app is ready.
 // macOS has two capture back ends; CoreAudio taps are the reliable one on macOS 15+.
@@ -44,17 +57,113 @@ const testSummary = !app.isPackaged && process.env.NOTEAPP_TEST_SUMMARY;
   app.commandLine.appendSwitch('enable-features', [existing, ...features].filter(Boolean).join(','));
 })();
 
+// Saved recordings are played through this scheme: noteaudio://note/<note id>
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'noteaudio', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
+]);
+
 let win = null;
+let tray = null;
 let store = null;
 let models = null;
+let quitting = false;
 
 function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
+// ------------------------------------------------------------ data folder
+
+function dataDir() {
+  return settings.all().dataDir || app.getPath('userData');
+}
+
+function audioFile(noteId) {
+  if (!/^[a-f0-9-]{36}$/.test(noteId)) throw new Error('Invalid note id');
+  return path.join(dataDir(), 'audio', `${noteId}.wav`);
+}
+
+function openStore() {
+  let dir = dataDir();
+  try {
+    store = new NoteStore(path.join(dir, 'notes'));
+  } catch {
+    // The chosen folder is unavailable (for example an unplugged drive): fall back.
+    dir = app.getPath('userData');
+    settings.set({ dataDir: '' });
+    store = new NoteStore(path.join(dir, 'notes'));
+  }
+}
+
+/** Moves the notes to another folder (for example one synced by OneDrive). */
+async function chooseDataDir() {
+  if (rec.active) throw new Error('Stop the recording before moving your notes.');
+  const res = await dialog.showOpenDialog(win, {
+    title: 'Choose where Note App keeps your notes',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (res.canceled || !res.filePaths[0]) return null;
+  let target = res.filePaths[0];
+  // Keep the app's files together instead of scattering them in the chosen folder.
+  if (path.basename(target) !== 'Note App Data' && !hasNotes(target)) target = path.join(target, 'Note App Data');
+  return moveDataDir(target);
+}
+
+function moveDataDir(target) {
+  const current = dataDir();
+  if (path.resolve(target) === path.resolve(current)) return { dataDir: current, adopted: false };
+  const { adopted } = migrate(current, target);
+  settings.set({ dataDir: path.resolve(target) === path.resolve(app.getPath('userData')) ? '' : target });
+  openStore();
+  send('data:changed');
+  return { dataDir: dataDir(), adopted, previous: current };
+}
+
+// ---------------------------------------------------------------- calendar
+
+function calendar() {
+  const s = settings.all();
+  return new Calendar({
+    clientId: s.msClientId,
+    tenant: s.msTenant,
+    fetch: (url, init) => net.fetch(url, init),
+    authBase: testEnv.NOTEAPP_MS_AUTH,
+    graphBase: testEnv.NOTEAPP_MS_GRAPH,
+  });
+}
+
+/** The calendar event for a recording starting now, or null. Never throws. */
+async function lookupMeeting() {
+  const s = settings.all();
+  const refreshToken = settings.getSecret('ms-token');
+  if (!s.calendarTitles || !s.msClientId || !refreshToken) return null;
+  try {
+    const cal = calendar();
+    const work = (async () => {
+      const tok = await cal.refresh(refreshToken);
+      if (tok.refreshToken !== refreshToken) settings.setSecret('ms-token', tok.refreshToken);
+      return cal.currentMeeting(tok.accessToken);
+    })();
+    work.catch(() => {});
+    return await Promise.race([work, new Promise((resolve) => setTimeout(() => resolve(null), 6000))]);
+  } catch {
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------- recording
 
-const rec = { worker: null, noteId: null, active: false, stopping: null };
+const rec = { worker: null, noteId: null, active: false, stopping: null, wav: null, vocab: null };
+
+function onSegments(msg) {
+  if (!rec.noteId) return;
+  if (msg.retract && msg.retract.length) store.removeSegments(rec.noteId, msg.retract);
+  const segments = msg.segments.map((s) => ({ ...s, text: applyVocabulary(s.text, rec.vocab) }));
+  if (segments.length) store.appendTranscript(rec.noteId, segments);
+  if (segments.length || (msg.retract && msg.retract.length)) {
+    send('rec:segments', { noteId: rec.noteId, segments, retract: msg.retract || [] });
+  }
+}
 
 function startWorker(options) {
   return new Promise((resolve, reject) => {
@@ -82,10 +191,7 @@ function startWorker(options) {
         ready = true;
         resolve(worker);
       } else if (msg.type === 'segments' || msg.type === 'done') {
-        if (msg.segments.length && rec.noteId) {
-          store.appendTranscript(rec.noteId, msg.segments);
-          send('rec:segments', { noteId: rec.noteId, segments: msg.segments });
-        }
+        onSegments(msg);
         if (msg.type === 'done' && rec.stopping) rec.stopping();
       } else if (msg.type === 'error') {
         if (!ready) reject(new Error(msg.message));
@@ -103,7 +209,7 @@ function startWorker(options) {
   });
 }
 
-async function recStart({ noteId, source, folderId }) {
+async function recStart({ source, folderId, channels }) {
   if (rec.active) throw new Error('A recording is already in progress.');
   const s = settings.all();
   if (!models.isInstalled(s.modelId)) {
@@ -113,25 +219,46 @@ async function recStart({ noteId, source, folderId }) {
     await systemPreferences.askForMediaAccess('microphone').catch(() => false);
   }
   const english = s.modelId.endsWith('.en');
-  const worker = await startWorker({
-    modelDir: models.modelDir(s.modelId),
-    vadPath: models.vadPath(),
-    language: english ? 'en' : s.language,
-    numThreads: Math.max(1, Math.min(4, Math.floor(os.cpus().length / 2))),
-  });
+  const live = ['me', 'others'].filter((c) => Array.isArray(channels) && channels.includes(c));
+  const [worker, event] = await Promise.all([
+    startWorker({
+      modelDir: models.modelDir(s.modelId),
+      vadPath: models.vadPath(),
+      language: english ? 'en' : s.language,
+      numThreads: Math.max(1, Math.min(4, Math.floor(os.cpus().length / 2))),
+      channels: live.length ? live : ['me'],
+    }),
+    lookupMeeting(),
+  ]);
 
   const startedAt = Date.now();
-  let note = noteId ? store.get(noteId) : null;
-  if (note && note.transcript && note.transcript.length) note = null; // never mix two meetings
-  const meeting = { source: source || 'Meeting', startedAt, endedAt: null };
-  if (!note) {
-    const when = new Date(startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-    note = store.create({ title: `${meeting.source} — ${when}`, kind: 'meeting', meeting, folderId: folderId || null });
-  } else {
-    note = store.update(note.id, { kind: 'meeting', meeting });
+  const meeting = {
+    source: (event && event.source) || source || 'Meeting',
+    startedAt,
+    endedAt: null,
+    attendees: event ? event.attendees : [],
+    hasAudio: false,
+  };
+  const when = new Date(startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  const note = store.create({
+    title: event && event.subject ? event.subject : `${meeting.source} — ${when}`,
+    kind: 'meeting',
+    meeting,
+    folderId: folderId || null,
+  });
+  let wav = null;
+  if (s.saveAudio) {
+    try {
+      fs.mkdirSync(path.dirname(audioFile(note.id)), { recursive: true });
+      wav = new WavWriter(audioFile(note.id));
+      store.update(note.id, { meeting: { ...meeting, hasAudio: true } });
+    } catch {
+      wav = null; // transcription continues without saved audio
+    }
   }
-  Object.assign(rec, { worker, noteId: note.id, active: true, stopping: null });
-  return { noteId: note.id, startedAt };
+  Object.assign(rec, { worker, noteId: note.id, active: true, stopping: null, wav, vocab: parseVocabulary(s.vocabulary) });
+  updateTray();
+  return { noteId: note.id, startedAt, fromCalendar: !!(event && event.subject) };
 }
 
 async function recStop() {
@@ -156,12 +283,19 @@ async function recStop() {
   } catch {
     // already gone
   }
+  if (rec.wav) rec.wav.close();
   const note = store.get(noteId);
   if (note) {
     store.update(noteId, { meeting: { ...(note.meeting || {}), endedAt: Date.now() } });
   }
-  Object.assign(rec, { worker: null, noteId: null });
+  Object.assign(rec, { worker: null, noteId: null, wav: null });
+  updateTray();
   return { noteId };
+}
+
+function toArrayBuffer(b) {
+  if (!b) return null;
+  return b instanceof ArrayBuffer ? b : b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 }
 
 // ------------------------------------------------------- meeting detection
@@ -180,14 +314,52 @@ async function pollMeetings() {
         title: 'Zoom meeting detected',
         body: 'Click to open Note App and start transcribing.',
       });
-      n.on('click', () => {
-        win.show();
-        win.focus();
-      });
+      n.on('click', showWindow);
       n.show();
     }
   }
   lastZoomMeeting = state.zoomMeeting;
+}
+
+// ------------------------------------------------------------------ updates
+
+function newer(a, b) {
+  const pa = String(a).replace(/^v/, '').split('.').map(Number);
+  const pb = String(b).replace(/^v/, '').split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  }
+  return false;
+}
+
+/**
+ * Windows installs updates in the background and asks to restart. macOS
+ * builds are not signed with a Developer ID, which the system requires for
+ * self-updating, so there the app only announces that a new version exists.
+ */
+async function checkForUpdates() {
+  if (!app.isPackaged || !settings.all().autoUpdate) return;
+  try {
+    if (process.platform === 'win32') {
+      const { autoUpdater } = require('electron-updater');
+      autoUpdater.autoDownload = true;
+      autoUpdater.autoInstallOnAppQuit = true;
+      autoUpdater.on('error', () => {});
+      autoUpdater.on('update-downloaded', (info) => send('update:ready', { version: info.version }));
+      await autoUpdater.checkForUpdates();
+    } else {
+      const res = await net.fetch(`https://api.github.com/repos/${RELEASES.owner}/${RELEASES.repo}/releases/latest`, {
+        headers: { Accept: 'application/vnd.github+json' },
+      });
+      if (!res.ok) return;
+      const rel = await res.json();
+      if (rel.tag_name && newer(rel.tag_name, app.getVersion())) {
+        send('update:available', { version: String(rel.tag_name).replace(/^v/, ''), url: rel.html_url });
+      }
+    }
+  } catch {
+    // offline, or releases are not reachable: try again next launch
+  }
 }
 
 // --------------------------------------------------------------------- IPC
@@ -199,46 +371,130 @@ function handle(channel, fn) {
   });
 }
 
+function removeAudio(id) {
+  try {
+    fs.rmSync(audioFile(id), { force: true });
+  } catch {
+    // nothing to remove
+  }
+}
+
+function aiContext(note) {
+  return {
+    transcript: note.transcript,
+    userNotes: note.text,
+    title: note.title,
+    attendees: (note.meeting && note.meeting.attendees) || [],
+    terms: parseVocabulary(settings.all().vocabulary).terms,
+  };
+}
+
+function requireKey() {
+  const apiKey = settings.getApiKey();
+  if (!apiKey) throw new Error('NO_KEY: Add a Claude API key in Settings to use AI features.');
+  return apiKey;
+}
+
+async function exportNote(id, { markdown, html }) {
+  const note = store.get(id);
+  if (!note) return false;
+  const safe = (note.title || 'Untitled').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Untitled';
+  const res = await dialog.showSaveDialog(win, {
+    defaultPath: `${safe}.pdf`,
+    filters: [
+      { name: 'PDF', extensions: ['pdf'] },
+      { name: 'Word document', extensions: ['docx'] },
+      { name: 'Markdown', extensions: ['md'] },
+      { name: 'Plain text', extensions: ['txt'] },
+    ],
+  });
+  if (res.canceled || !res.filePath) return false;
+  const ext = path.extname(res.filePath).toLowerCase();
+  const exporter = require('./export');
+  let data;
+  if (ext === '.pdf') data = await exporter.toPdf(note, String(html || ''), BrowserWindow);
+  else if (ext === '.docx') {
+    data = await exporter.toDocx(note, (url) => {
+      const size = nativeImage.createFromDataURL(url).getSize();
+      return size.width ? size : null;
+    });
+  } else data = String(markdown);
+  fs.writeFileSync(res.filePath, data);
+  return true;
+}
+
+function publicSettings() {
+  const s = settings.all();
+  return {
+    ...s,
+    hasApiKey: settings.hasApiKey() || !!testSummary,
+    msSignedIn: !!settings.getSecret('ms-token'),
+    dataDir: dataDir(),
+    dataDirIsDefault: !s.dataDir,
+    platform: process.platform,
+    version: app.getVersion(),
+    shortcutLabel: GLOBAL_SHORTCUT.replace('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl'),
+  };
+}
+
 function registerIpc() {
   handle('notes:list', (opts) => store.list(opts));
   handle('notes:get', (id) => store.get(id));
   handle('notes:create', (fields) =>
     store.create(fields && typeof fields === 'object' ? { title: String(fields.title || ''), folderId: fields.folderId || null } : {}),
   );
+  handle('notes:update', (id, patch) => NoteStore.meta(store.update(id, patch)));
+  handle('notes:editSegment', (id, segmentId, text) => store.editSegment(id, String(segmentId), text));
+  handle('notes:delete', (id) => {
+    store.remove(id);
+    removeAudio(id);
+  });
+  handle('notes:emptyTrash', () => store.emptyTrash().forEach(removeAudio));
+  handle('notes:export', (id, content) => exportNote(id, content || {}));
+  handle('notes:deleteAudio', (id) => {
+    const note = store.get(id);
+    removeAudio(id);
+    if (note && note.meeting) store.update(id, { meeting: { ...note.meeting, hasAudio: false } }, { touch: false });
+  });
   handle('folders:list', () => store.listFolders());
   handle('folders:create', (name) => store.createFolder(name));
   handle('folders:rename', (id, name) => store.renameFolder(id, name));
   handle('folders:delete', (id) => store.deleteFolder(id));
-  handle('notes:update', (id, patch) => NoteStore.meta(store.update(id, patch)));
-  handle('notes:delete', (id) => store.remove(id));
-  handle('notes:emptyTrash', () => store.emptyTrash());
-  handle('notes:export', async (id, markdown) => {
-    const note = store.get(id);
-    if (!note) return false;
-    const safe = (note.title || 'Untitled').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Untitled';
-    const res = await dialog.showSaveDialog(win, {
-      defaultPath: `${safe}.md`,
-      filters: [{ name: 'Markdown', extensions: ['md'] }, { name: 'Text', extensions: ['txt'] }],
-    });
-    if (res.canceled || !res.filePath) return false;
-    fs.writeFileSync(res.filePath, String(markdown));
-    return true;
-  });
+  handle('tags:list', () => store.listTags());
 
-  handle('settings:get', () => ({
-    ...settings.all(),
-    hasApiKey: settings.hasApiKey() || !!testSummary,
-    platform: process.platform,
-    version: app.getVersion(),
-  }));
+  handle('settings:get', publicSettings);
   handle('settings:set', (patch) => {
-    const out = settings.set(patch || {});
-    if ('autoDetectMeetings' in (patch || {})) pollMeetings();
-    return out;
+    const p = { ...(patch || {}) };
+    delete p.dataDir; // changed only through data:choose
+    delete p.msAccount;
+    settings.set(p);
+    if ('autoDetectMeetings' in p) pollMeetings();
+    if ('globalShortcut' in p) registerShortcut();
+    return publicSettings();
   });
   handle('settings:setApiKey', (key) => {
     settings.setApiKey(String(key || '').trim());
     return settings.hasApiKey();
+  });
+
+  handle('data:choose', async () => {
+    const out = await chooseDataDir();
+    return out && { ...out, settings: publicSettings() };
+  });
+  handle('data:reset', () => ({ ...moveDataDir(app.getPath('userData')), settings: publicSettings() }));
+  handle('data:reveal', () => shell.openPath(dataDir()));
+
+  handle('calendar:signIn', async () => {
+    const out = await calendar().signIn((url) => shell.openExternal(url));
+    settings.setSecret('ms-token', out.refreshToken);
+    settings.set({ msAccount: out.account || 'Signed in' });
+    showWindow();
+    return publicSettings();
+  });
+  handle('calendar:signOut', () => {
+    settings.setSecret('ms-token', '');
+    settings.set({ msAccount: '' });
+    return publicSettings();
   });
 
   handle('models:list', () => models.list());
@@ -256,14 +512,19 @@ function registerIpc() {
   handle('rec:start', (opts) => recStart(opts || {}));
   handle('rec:stop', () => recStop());
   handle('rec:state', () => ({ active: rec.active, noteId: rec.noteId }));
-  ipcMain.on('rec:audio', (event, buffer) => {
+  ipcMain.on('rec:audio', (event, payload) => {
     if (!win || event.sender !== win.webContents) return;
-    if (!rec.active || !rec.worker || !buffer) return;
-    // Depending on the Electron version the payload arrives as ArrayBuffer or a view.
-    const ab = buffer instanceof ArrayBuffer
-      ? buffer
-      : buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
-    rec.worker.postMessage({ type: 'audio', buffer: ab });
+    if (!rec.active || !rec.worker || !payload) return;
+    const me = toArrayBuffer(payload.me);
+    const others = toArrayBuffer(payload.others);
+    if (rec.wav) {
+      try {
+        rec.wav.write([me && new Float32Array(me), others && new Float32Array(others)]);
+      } catch {
+        rec.wav = null; // disk problem: keep transcribing
+      }
+    }
+    rec.worker.postMessage({ type: 'audio', me, others });
   });
 
   handle('meeting:detect', () => meetingDetect.detect());
@@ -273,18 +534,33 @@ function registerIpc() {
     if (!note) throw new Error('Note not found');
     if (!note.transcript || !note.transcript.length) throw new Error('This note has no transcript to summarize.');
     if (testSummary) return JSON.parse(testSummary);
-    const apiKey = settings.getApiKey();
-    if (!apiKey) {
-      throw new Error('NO_KEY: Add a Claude API key in Settings to use AI summaries.');
-    }
+    const apiKey = requireKey();
     const { summarize } = require('./summarize');
-    return summarize({
-      apiKey,
-      model: settings.all().summaryModel,
-      transcript: note.transcript,
-      userNotes: note.text,
-      title: note.title,
-    });
+    return summarize({ apiKey, model: settings.all().summaryModel, ...aiContext(note) });
+  });
+  handle('ai:ask', async (id, question) => {
+    const note = store.get(id);
+    if (!note) throw new Error('Note not found');
+    const q = String(question || '').trim().slice(0, 2000);
+    if (!q) throw new Error('Type a question first.');
+    let a;
+    if (testAnswer) a = testAnswer;
+    else {
+      const apiKey = requireKey();
+      const { ask } = require('./summarize');
+      a = await ask({ apiKey, model: settings.all().summaryModel, question: q, history: (note.qa || []).slice(-10), ...aiContext(note) });
+    }
+    const qa = (note.qa || []).concat({ q, a, at: Date.now() });
+    store.update(id, { qa }, { touch: false });
+    return qa;
+  });
+  handle('ai:clearQuestions', (id) => {
+    store.update(id, { qa: [] }, { touch: false });
+  });
+
+  handle('update:install', () => {
+    quitting = true;
+    require('electron-updater').autoUpdater.quitAndInstall();
   });
 
   handle('app:openExternal', (url) => {
@@ -300,7 +576,57 @@ function registerIpc() {
   });
 }
 
-// ------------------------------------------------------------------ window
+// ------------------------------------------------- window, tray, shortcuts
+
+function showWindow() {
+  if (!win) return createWindow();
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function toggleRecording() {
+  if (!win) createWindow();
+  send('menu', 'toggle-record');
+}
+
+function updateTray() {
+  if (!tray) return;
+  tray.setToolTip(rec.active ? 'Note App — recording' : 'Note App');
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Open Note App', click: showWindow },
+      { label: rec.active ? 'Stop Recording' : 'Record Meeting', click: toggleRecording },
+      { label: 'New Note', click: () => (showWindow(), send('menu', 'new-note')) },
+      { type: 'separator' },
+      { label: 'Quit Note App', click: () => ((quitting = true), app.quit()) },
+    ]),
+  );
+}
+
+function createTray() {
+  try {
+    const assets = path.join(__dirname, '..', 'assets');
+    const icon = nativeImage.createFromPath(path.join(assets, process.platform === 'darwin' ? 'trayTemplate.png' : 'tray.png'));
+    if (icon.isEmpty()) return;
+    tray = new Tray(icon);
+    tray.on('click', showWindow);
+    updateTray();
+  } catch {
+    tray = null; // some Linux desktops have no tray
+  }
+}
+
+function registerShortcut() {
+  globalShortcut.unregisterAll();
+  if (settings.all().globalShortcut) {
+    try {
+      globalShortcut.register(GLOBAL_SHORTCUT, toggleRecording);
+    } catch {
+      // another app owns the shortcut
+    }
+  }
+}
 
 function buildMenu() {
   const isMac = process.platform === 'darwin';
@@ -364,8 +690,18 @@ function createWindow() {
       if (/^https?:\/\//.test(url)) shell.openExternal(url);
     }
   });
+  // Notes synced from another computer show up when the window regains focus.
+  win.on('focus', () => {
+    if (rec.active || !settings.all().dataDir) return;
+    try {
+      store.load();
+      send('data:changed');
+    } catch {
+      // folder temporarily unavailable
+    }
+  });
   win.on('close', (e) => {
-    if (!rec.active) return;
+    if (!rec.active || quitting) return;
     const choice = dialog.showMessageBoxSync(win, {
       type: 'question',
       buttons: ['Keep Recording', 'Stop and Quit'],
@@ -381,17 +717,21 @@ function createWindow() {
   });
 }
 
-app.on('second-instance', () => {
-  if (win) {
-    if (win.isMinimized()) win.restore();
-    win.focus();
-  }
-});
+app.on('second-instance', showWindow);
 
 app.whenReady().then(() => {
   const userData = app.getPath('userData');
-  store = new NoteStore(path.join(userData, 'notes'));
+  openStore();
   models = new ModelManager(path.join(userData, 'models'), (url, init) => net.fetch(url, init));
+
+  protocol.handle('noteaudio', (request) => {
+    try {
+      const id = new URL(request.url).pathname.replace(/^\//, '');
+      return serveFile(audioFile(id), request.headers.get('range'));
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
+  });
 
   const ses = session.defaultSession;
   ses.setPermissionRequestHandler((wc, permission, callback) => {
@@ -414,15 +754,19 @@ app.whenReady().then(() => {
   registerIpc();
   buildMenu();
   createWindow();
+  createTray();
+  registerShortcut();
   detectTimer = setInterval(pollMeetings, 5000);
+  setTimeout(checkForUpdates, 8000);
 
-  app.on('activate', () => {
-    if (!win) createWindow();
-  });
+  app.on('activate', showWindow);
 });
+
+app.on('will-quit', () => globalShortcut.unregisterAll());
 
 app.on('window-all-closed', () => {
   clearInterval(detectTimer);
+  if (rec.wav) rec.wav.close();
   if (rec.worker) {
     try {
       rec.worker.kill();

@@ -84,6 +84,9 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Note App ${{ inputs.release || github.ref_name }}
           generate_release_notes: true
+          # latest.yml and the blockmap are what the Windows app reads to update itself.
           files: |
             dist/*.exe
+            dist/*.exe.blockmap
+            dist/latest.yml
             dist/*.dmg

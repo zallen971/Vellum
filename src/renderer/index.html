@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src noteaudio:; connect-src 'none'; object-src 'none'; base-uri 'none'">
 <title>Note App</title>
 <link rel="stylesheet" href="../../node_modules/quill/dist/quill.snow.css">
 <link rel="stylesheet" href="styles.css">
@@ -22,6 +22,8 @@
     </nav>
     <div class="section-head"><span>Folders</span><button id="btn-new-folder" class="link" title="New folder" aria-label="New folder">+</button></div>
     <nav id="folders"></nav>
+    <div class="section-head" id="tags-head" hidden><span>Tags</span></div>
+    <nav id="tags"></nav>
     <div class="spacer"></div>
     <div id="meeting-status" class="muted small"></div>
     <button id="btn-settings" class="btn ghost">Settings</button>
@@ -73,16 +75,28 @@
         </div>
       </header>
       <div id="note-meta" class="muted small"></div>
+      <div id="tag-row"><span id="tag-chips"></span><input id="tag-input" type="text" placeholder="Add tag" maxlength="30" spellcheck="false" aria-label="Add tag"></div>
       <div id="editor-wrap"><div id="editor"></div></div>
       <section id="transcript" hidden>
         <header>
-          <button id="transcript-toggle" class="link strong" aria-expanded="true">Transcript</button>
+          <button id="transcript-toggle" class="link strong tab on" aria-expanded="true">Transcript</button>
+          <button id="ask-tab" class="link strong tab">Ask</button>
           <span id="transcript-count" class="muted small"></span>
+          <audio id="player" controls preload="metadata" hidden></audio>
+          <button id="btn-delete-audio" class="link danger" hidden title="Delete the saved audio; the transcript is kept">Delete audio</button>
           <span class="spacer"></span>
-          <button id="btn-summarize" class="btn small-btn primary">Summarize with AI</button>
+          <button id="btn-summarize" class="btn small-btn primary" title="Summarize this meeting with AI">Summarize</button>
           <button id="btn-copy-transcript" class="link">Copy</button>
         </header>
         <div id="transcript-body"></div>
+        <div id="ask-body" hidden>
+          <div id="ask-log"></div>
+          <form id="ask-form">
+            <input id="ask-input" type="text" placeholder="Ask about this meeting, e.g. What did we decide about pricing?" autocomplete="off" maxlength="2000">
+            <button id="ask-send" class="btn small-btn primary" type="submit">Ask</button>
+            <button id="ask-clear" class="link" type="button">Clear</button>
+          </form>
+        </div>
       </section>
     </div>
   </main>
@@ -116,6 +130,8 @@
     <label class="row"><span>Microphone</span><select id="set-mic"><option value="">System default</option></select></label>
     <label class="row check"><input type="checkbox" id="set-system-audio"><span>Capture computer audio (what other participants say)</span></label>
     <label class="row check"><input type="checkbox" id="set-autodetect"><span>Offer to transcribe when a Zoom meeting starts</span></label>
+    <label class="row check"><input type="checkbox" id="set-save-audio"><span>Keep the audio so transcript lines can be played back (about 115 MB per hour)</span></label>
+    <label class="row check"><input type="checkbox" id="set-shortcut"><span id="set-shortcut-label">Start or stop recording from anywhere</span></label>
     <label class="row" id="mac-method-row" hidden>
       <span>macOS capture method</span>
       <select id="set-mac-method">
@@ -127,8 +143,24 @@
     <p class="muted small" id="mac-method-note" hidden>Change this only if other participants are missing from transcripts. Takes effect after restarting Note App.</p>
     <p class="muted small">Tell participants the meeting is being transcribed. Recording rules vary by location and company policy.</p>
 
-    <h3>AI summaries</h3>
-    <p class="muted small">Optional. With a Claude API key, “Summarize with AI” sends that note's transcript to Anthropic to produce a summary, decisions and action items. Nothing is sent unless you click it.</p>
+    <h3>Names and vocabulary</h3>
+    <p class="muted small">One entry per line. A name on its own fixes its spelling and capitalisation; <code>heard = correct</code> replaces a phrase the transcript keeps getting wrong. Applies to new recordings and is given to the AI as correct spellings.</p>
+    <textarea id="set-vocabulary" rows="4" spellcheck="false" placeholder="Kubernetes&#10;bob johnson auto = Bob Johnson Auto"></textarea>
+
+    <h3>Outlook calendar</h3>
+    <p class="muted small">Names each recording after the meeting on your calendar and lists who was invited. Needs a one-time app registration in Microsoft Entra; the README has the steps.</p>
+    <label class="row"><span>Application (client) ID</span><input id="set-ms-client" type="text" class="text" placeholder="00000000-0000-0000-0000-000000000000" spellcheck="false" autocomplete="off"></label>
+    <label class="row"><span>Directory (tenant) ID</span><input id="set-ms-tenant" type="text" class="text" placeholder="organizations" spellcheck="false" autocomplete="off"></label>
+    <div class="row"><span id="ms-status" class="muted small"></span><span class="key-row"><button id="btn-ms-signin" class="btn small-btn">Sign in to Microsoft</button><button id="btn-ms-signout" class="link danger" hidden>Sign out</button></span></div>
+    <label class="row check"><input type="checkbox" id="set-calendar-titles"><span>Use the calendar meeting name for new recordings</span></label>
+
+    <h3>Storage and backup</h3>
+    <p class="muted small">Notes are files in the folder below. To back them up or use them on a second computer, move them into a folder synced by OneDrive or a similar service. Avoid editing on two computers at the same moment.</p>
+    <div class="row"><span id="data-dir" class="small path"></span></div>
+    <div class="row"><span class="key-row"><button id="btn-data-choose" class="btn small-btn">Move notes…</button><button id="btn-data-reveal" class="link">Show folder</button><button id="btn-data-reset" class="link" hidden>Move back to default</button></span></div>
+
+    <h3>AI summaries and questions</h3>
+    <p class="muted small">Optional. With a Claude API key, “Summarize” and “Ask” send that note's transcript to Anthropic to produce summaries and answers. Nothing is sent unless you use them (or turn on automatic summaries below).</p>
     <div class="row">
       <span>Claude API key</span>
       <span class="key-row">
@@ -145,6 +177,10 @@
         <option value="claude-haiku-5-5">Claude Haiku 5.5 (fastest, lowest cost)</option>
       </select>
     </label>
+    <label class="row check"><input type="checkbox" id="set-auto-summarize"><span>Summarize automatically when a recording stops</span></label>
+
+    <h3>Updates</h3>
+    <label class="row check"><input type="checkbox" id="set-auto-update"><span id="set-auto-update-label">Check for new versions</span></label>
     <div class="muted small" id="about"></div>
   </div>
 </dialog>

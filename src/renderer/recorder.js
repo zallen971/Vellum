@@ -1,5 +1,5 @@
-// Captures the microphone and the computer's audio output, mixes them to
-// 16 kHz mono and streams the samples to the transcription engine.
+// Captures the microphone and the computer's audio output as two separate
+// 16 kHz mono streams ("me" and "others") for the transcription engine.
 const SAMPLE_RATE = 16000;
 
 async function getMic(deviceId) {
@@ -59,39 +59,49 @@ export class Recorder {
       getMic(micDeviceId),
       captureSystemAudio ? getSystemAudio() : Promise.reject(new Error('disabled')),
     ]);
+    const inputs = [null, null]; // [microphone, computer audio]
     if (mic.status === 'fulfilled') {
-      this.streams.push(mic.value);
+      inputs[0] = mic.value;
       result.mic = true;
     } else {
       result.micError = mic.reason;
     }
     if (sys.status === 'fulfilled') {
-      this.streams.push(sys.value);
+      inputs[1] = sys.value;
       result.system = true;
     } else if (captureSystemAudio) {
       result.systemError = sys.reason;
     }
+    this.streams = inputs.filter(Boolean);
     if (!this.streams.length) {
       throw new Error('No audio source is available. Allow microphone access for Note App and try again.');
     }
 
     this.ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'playback' });
     await this.ctx.audioWorklet.addModule(new URL('./pcm-worklet.js', import.meta.url));
-    const mix = this.ctx.createGain();
-    for (const s of this.streams) this.ctx.createMediaStreamSource(s).connect(mix);
-    this.node = new AudioWorkletNode(this.ctx, 'pcm-capture', { numberOfInputs: 1, numberOfOutputs: 1 });
-    mix.connect(this.node);
+    this.node = new AudioWorkletNode(this.ctx, 'pcm-capture', {
+      numberOfInputs: 2,
+      numberOfOutputs: 1,
+      processorOptions: { live: inputs.map(Boolean) },
+    });
+    inputs.forEach((s, i) => s && this.ctx.createMediaStreamSource(s).connect(this.node, 0, i));
     // The graph must end at the destination to keep running; a zero gain keeps it silent.
     const silent = this.ctx.createGain();
     silent.gain.value = 0;
     this.node.connect(silent).connect(this.ctx.destination);
 
     this.node.port.onmessage = (e) => {
-      const samples = new Float32Array(e.data);
-      let sum = 0;
-      for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
-      this.onLevel(Math.sqrt(sum / samples.length));
-      if (this.sending) this.onAudio(e.data);
+      const [me, others] = e.data;
+      let level = 0;
+      for (const buf of e.data) {
+        if (!buf) continue;
+        const samples = new Float32Array(buf);
+        let sum = 0;
+        for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+        level = Math.max(level, Math.sqrt(sum / samples.length));
+      }
+      this.onLevel(level);
+      if (this.sending) this.onAudio({ me, others });
     };
     if (this.ctx.state === 'suspended') await this.ctx.resume();
     return result;

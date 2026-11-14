@@ -38,6 +38,7 @@ export function deltaToMarkdown(delta) {
     line = '';
   };
   for (const op of (delta && delta.ops) || []) {
+    if (op.insert && typeof op.insert === 'object' && op.insert.image) line += '![image](embedded image)';
     if (typeof op.insert !== 'string') continue;
     const parts = op.insert.split('\n');
     parts.forEach((part, i) => {
@@ -58,15 +59,23 @@ export function formatTime(sec) {
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
 }
 
+export function speakerName(s) {
+  return s.speaker === 'me' ? 'Me' : s.speaker === 'others' ? 'Others' : '';
+}
+
 export function transcriptToText(segments) {
-  return (segments || []).map((s) => `[${formatTime(s.start)}] ${s.text}`).join('\n');
+  return (segments || [])
+    .map((s) => `[${formatTime(s.start)}] ${speakerName(s) ? `${speakerName(s)}: ` : ''}${s.text}`)
+    .join('\n');
 }
 
 export function noteToMarkdown(note) {
   let md = `# ${note.title || 'Untitled'}\n\n`;
   if (note.meeting && note.meeting.startedAt) {
     md += `*${note.meeting.source || 'Meeting'} · ${new Date(note.meeting.startedAt).toLocaleString()}*\n\n`;
+    if (note.meeting.attendees && note.meeting.attendees.length) md += `Attendees: ${note.meeting.attendees.join(', ')}\n\n`;
   }
+  if (note.tags && note.tags.length) md += `${note.tags.map((t) => `#${t}`).join(' ')}\n\n`;
   const body = deltaToMarkdown(note.content);
   if (body) md += `${body}\n\n`;
   if (note.transcript && note.transcript.length) {

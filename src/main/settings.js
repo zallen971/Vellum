@@ -10,11 +10,22 @@ const DEFAULTS = {
   autoDetectMeetings: true,
   macCaptureMethod: 'auto', // auto | screencapturekit | coreaudio
   summaryModel: 'claude-opus-5-5',
+  autoSummarize: false,
+  saveAudio: false,
+  vocabulary: '',
+  dataDir: '', // empty = the app's own data folder
+  calendarTitles: true,
+  msClientId: '',
+  msTenant: 'organizations',
+  msAccount: '',
+  globalShortcut: true,
+  autoUpdate: true,
 };
 
 class Settings {
   constructor(dir) {
     this.file = path.join(dir, 'settings.json');
+    this.dir = dir;
     this.keyFile = path.join(dir, 'api-key.bin');
     this.data = { ...DEFAULTS };
     try {
@@ -39,6 +50,26 @@ class Settings {
 
   // The API key is encrypted with the OS keychain (Keychain / DPAPI) and is
   // never sent to the renderer.
+  // Other secrets (for example the Microsoft sign-in token) use the same encryption.
+  setSecret(name, value) {
+    const file = path.join(this.dir, `${name}.bin`);
+    if (!value) return fs.rmSync(file, { force: true });
+    const { safeStorage } = require('electron');
+    if (!safeStorage.isEncryptionAvailable()) {
+      throw new Error('Secure storage is not available on this computer.');
+    }
+    fs.writeFileSync(file, safeStorage.encryptString(value));
+  }
+
+  getSecret(name) {
+    const { safeStorage } = require('electron');
+    try {
+      return safeStorage.decryptString(fs.readFileSync(path.join(this.dir, `${name}.bin`)));
+    } catch {
+      return null;
+    }
+  }
+
   hasApiKey() {
     return fs.existsSync(this.keyFile);
   }

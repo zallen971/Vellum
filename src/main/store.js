@@ -8,6 +8,12 @@ class NoteStore {
   constructor(dir) {
     this.dir = dir;
     fs.mkdirSync(dir, { recursive: true });
+    this.load();
+  }
+
+  /** Reads everything from disk (also used to pick up changes synced from another computer). */
+  load() {
+    const dir = this.dir;
     this.notes = new Map();
     this.foldersFile = path.join(dir, '..', 'folders.json');
     this.folders = [];
@@ -21,7 +27,12 @@ class NoteStore {
       if (!f.endsWith('.json')) continue;
       try {
         const n = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-        if (n && n.id) this.notes.set(n.id, n);
+        if (n && n.id) {
+          (n.transcript || []).forEach((s, i) => {
+            if (!s.id) s.id = `s${i}`; // transcripts saved by version 1.0
+          });
+          this.notes.set(n.id, n);
+        }
       } catch {
         // An unreadable file is left on disk untouched and skipped.
       }
@@ -51,6 +62,8 @@ class NoteStore {
       trashed: !!n.trashed,
       kind: n.kind,
       folderId: n.folderId || null,
+      tags: n.tags || [],
+      hasAudio: !!(n.meeting && n.meeting.hasAudio),
       meeting: n.meeting || null,
       hasTranscript: !!(n.transcript && n.transcript.length),
     };
@@ -65,8 +78,9 @@ class NoteStore {
       if (filter === 'meetings' && n.kind !== 'meeting') continue;
       if (filter === 'pinned' && !n.pinned) continue;
       if (filter.startsWith('folder:') && n.folderId !== filter.slice(7)) continue;
+      if (filter.startsWith('tag:') && !(n.tags || []).includes(filter.slice(4))) continue;
       if (terms.length) {
-        const hay = `${n.title}\n${n.text || ''}\n${(n.transcript || [])
+        const hay = `${n.title}\n${(n.tags || []).map((t) => `#${t}`).join(' ')}\n${n.text || ''}\n${(n.transcript || [])
           .map((s) => s.text)
           .join(' ')}`.toLowerCase();
         if (!terms.every((t) => hay.includes(t))) continue;
@@ -94,6 +108,8 @@ class NoteStore {
       transcript: [],
       meeting: null,
       folderId: null,
+      tags: [],
+      qa: [],
       ...fields,
       createdAt: now,
       updatedAt: now,
@@ -111,6 +127,8 @@ class NoteStore {
       if (k in patch) note[k] = patch[k];
     }
     if ('folderId' in patch) note.folderId = this.validFolder(patch.folderId);
+    if ('tags' in patch) note.tags = NoteStore.cleanTags(patch.tags);
+    if ('qa' in patch && Array.isArray(patch.qa)) note.qa = patch.qa.slice(-50);
     if (touch) note.updatedAt = Date.now();
     this._write(note);
     return note;
@@ -119,16 +137,58 @@ class NoteStore {
   appendTranscript(id, segments) {
     const note = this.notes.get(id);
     if (!note) return null;
-    note.transcript = (note.transcript || []).concat(segments);
+    note.transcript = (note.transcript || []).concat(segments).sort((a, b) => a.start - b.start);
     note.updatedAt = Date.now();
     this._write(note);
     return note;
+  }
+
+  removeSegments(id, segmentIds) {
+    const note = this.notes.get(id);
+    if (!note || !segmentIds.length) return;
+    note.transcript = (note.transcript || []).filter((s) => !segmentIds.includes(s.id));
+    this._write(note);
+  }
+
+  /** Changes one transcript line; an empty text removes the line. */
+  editSegment(id, segmentId, text) {
+    const note = this.notes.get(id);
+    if (!note) throw new Error('Note not found');
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) note.transcript = note.transcript.filter((s) => s.id !== segmentId);
+    else {
+      const seg = note.transcript.find((s) => s.id === segmentId);
+      if (seg) seg.text = clean;
+    }
+    note.updatedAt = Date.now();
+    this._write(note);
+    return note.transcript;
   }
 
   remove(id) {
     if (!this.notes.has(id)) return;
     this.notes.delete(id);
     fs.rmSync(this._file(id), { force: true });
+  }
+
+  // ---- tags
+
+  static cleanTags(tags) {
+    const out = [];
+    for (const t of Array.isArray(tags) ? tags : []) {
+      const clean = String(t).replace(/^#+/, '').replace(/[\s,]+/g, '-').toLowerCase().slice(0, 30);
+      if (clean && !out.includes(clean)) out.push(clean);
+    }
+    return out.slice(0, 20);
+  }
+
+  listTags() {
+    const counts = new Map();
+    for (const n of this.notes.values()) {
+      if (n.trashed) continue;
+      for (const t of n.tags || []) counts.set(t, (counts.get(t) || 0) + 1);
+    }
+    return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   // ---- folders (a flat list; a note is in at most one folder)
@@ -189,8 +249,11 @@ class NoteStore {
     }
   }
 
+  /** Deletes everything in Trash; returns the ids removed. */
   emptyTrash() {
-    for (const n of [...this.notes.values()]) if (n.trashed) this.remove(n.id);
+    const ids = [...this.notes.values()].filter((n) => n.trashed).map((n) => n.id);
+    for (const id of ids) this.remove(id);
+    return ids;
   }
 }
 
