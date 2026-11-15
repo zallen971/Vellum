@@ -18,6 +18,7 @@ const DEFAULTS = {
   msClientId: '',
   msTenant: 'organizations',
   msAccount: '',
+  googleClientId: '',
   globalShortcut: true,
   autoUpdate: true,
 };

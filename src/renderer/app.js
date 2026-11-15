@@ -1131,6 +1131,10 @@ async function openSettings(hint) {
   $('set-ms-tenant').value = state.settings.msTenant === 'organizations' ? '' : state.settings.msTenant;
   syncStorageUi();
   syncCalendarUi();
+  $('set-g-client').value = state.settings.googleClientId || '';
+  $('set-g-secret').value = '';
+  $('set-g-secret').placeholder = state.settings.hasGoogleSecret ? 'Saved' : '';
+  renderDrive(await api.drive.status());
   $('set-api-key').value = '';
   $('about').textContent = `Note App ${state.settings.version}. Notes are stored on this computer.`;
   syncLanguageRow();
@@ -1159,6 +1163,69 @@ bindSetting('set-vocabulary', 'vocabulary', (el) => el.value);
 bindSetting('set-calendar-titles', 'calendarTitles', (el) => el.checked);
 bindSetting('set-ms-client', 'msClientId', (el) => el.value.trim());
 bindSetting('set-ms-tenant', 'msTenant', (el) => el.value.trim() || 'organizations');
+
+// ------------------------------------------------------- Google Drive sync
+
+let driveStatus = { state: 'off', signedIn: false, message: '', lastSync: 0, signIn: null };
+
+function renderDrive(status) {
+  if (status) driveStatus = status;
+  const s = driveStatus;
+  const when = s.lastSync ? new Date(s.lastSync).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  const text =
+    s.state === 'syncing' ? 'Syncing…'
+    : s.state === 'signing-in' ? 'Waiting for you to enter the code…'
+    : s.state === 'error' ? `Sync problem: ${s.message}`
+    : s.signedIn ? (when ? `Synced with Google Drive at ${when}` : 'Connected to Google Drive')
+    : s.message || 'Not connected';
+  $('drive-status').textContent = text;
+  $('drive-code').hidden = !s.signIn;
+  if (s.signIn) $('drive-user-code').textContent = s.signIn.userCode;
+  $('btn-drive-signin').hidden = !!s.signIn;
+  $('btn-drive-signin').textContent = s.signedIn ? 'Sign in again' : 'Sign in with Google';
+  $('btn-drive-sync').hidden = !s.signedIn || !!s.signIn;
+  $('btn-drive-sync').disabled = s.state === 'syncing';
+  $('btn-drive-signout').hidden = !s.signedIn;
+  // compact indicator in the sidebar
+  const side = $('sync-status');
+  side.hidden = !s.signedIn && s.state !== 'error';
+  side.classList.toggle('problem', s.state === 'error');
+  side.textContent = s.state === 'syncing' ? 'Syncing…' : s.state === 'error' ? 'Sync problem' : when ? `Synced ${when}` : 'Sync on';
+  side.title = text;
+}
+
+api.drive.onStatus(renderDrive);
+$('sync-status').addEventListener('click', () => (driveStatus.state === 'error' ? openSettings() : api.drive.syncNow()));
+$('btn-drive-signin').addEventListener('click', async () => {
+  const btn = $('btn-drive-signin');
+  btn.disabled = true;
+  try {
+    await api.drive.signIn({ clientId: $('set-g-client').value.trim(), clientSecret: $('set-g-secret').value.trim() });
+    $('set-g-secret').value = '';
+    state.settings = await api.settings.get();
+    $('set-g-secret').placeholder = state.settings.hasGoogleSecret ? 'Saved' : '';
+  } catch (err) {
+    toast(errorText(err), { error: true, ms: 10000 });
+  }
+  btn.disabled = false;
+  renderDrive(await api.drive.status());
+});
+$('btn-drive-open').addEventListener('click', () => driveStatus.signIn && api.app.openExternal(driveStatus.signIn.verificationUrl));
+$('btn-drive-copy').addEventListener('click', async () => {
+  if (!driveStatus.signIn) return;
+  await navigator.clipboard.writeText(driveStatus.signIn.userCode);
+  toast('Code copied');
+});
+$('btn-drive-cancel').addEventListener('click', async () => {
+  await api.drive.cancel();
+  renderDrive(await api.drive.status());
+});
+$('btn-drive-sync').addEventListener('click', () => api.drive.syncNow());
+$('btn-drive-signout').addEventListener('click', async () => {
+  if (!window.confirm('Stop syncing with Google Drive on this device? Your notes stay here and in Drive.')) return;
+  await api.drive.signOut();
+  renderDrive(await api.drive.status());
+});
 
 function syncCalendarUi() {
   const s = state.settings;
@@ -1273,5 +1340,6 @@ window.addEventListener('blur', save);
   state.meeting = await api.meeting.detect();
   await Promise.all([refreshFolders(), refreshTags()]);
   await refreshList();
+  renderDrive(await api.drive.status());
   if (state.notes.length) await openNote(state.notes[0].id);
 })();

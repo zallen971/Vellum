@@ -382,3 +382,140 @@ test('changes and conflict files left by a sync service are picked up', () => {
   b.refresh();
   assert.equal(new NoteStore(dir).list().length, 2);
 });
+
+// ------------------------------------------------------- Google Drive sync
+
+async function driveRig() {
+  const { startMockGoogle } = require('./mock-google');
+  const { GoogleDrive } = require('../src/shared/gdrive');
+  const google = await startMockGoogle();
+  const drive = (refreshToken = 'refresh1') =>
+    new GoogleDrive({ clientId: 'cid', clientSecret: 'sec', refreshToken, authBase: google.base, apiBase: google.base, sleep: () => Promise.resolve() });
+  return { google, drive };
+}
+
+test('Google sign-in with a device code', async () => {
+  const { google, drive } = await driveRig();
+  try {
+    const d = drive('');
+    const start = await d.startSignIn();
+    assert.deepEqual([start.userCode, start.verificationUrl], ['ABCD-EFGH', 'https://www.google.com/device']);
+    setTimeout(() => (google.state.approved = true), 30);
+    const sleeper = () => new Promise((r) => setTimeout(r, 10));
+    d.sleep = sleeper;
+    assert.equal(await d.finishSignIn(start), 'refresh1');
+    assert.ok(google.state.polls >= 2, 'kept polling while the code was not entered yet');
+    assert.ok(await d.ensureFolder());
+
+    await assert.rejects(drive('revoked').ensureFolder(), (e) => e.code === 'signed_out');
+    const { GoogleDrive } = require('../src/shared/gdrive');
+    await assert.rejects(new GoogleDrive({ clientId: '', clientSecret: '' }).startSignIn(), /client ID/);
+    await assert.rejects(new GoogleDrive({ clientId: 'wrong', clientSecret: 'sec', authBase: google.base }).startSignIn(), /Limited Input/);
+    let cancel = false;
+    google.state.approved = false;
+    const d2 = drive('');
+    d2.sleep = async () => (cancel = true);
+    await assert.rejects(d2.finishSignIn(await d2.startSignIn(), { cancelled: () => cancel }), (e) => e.code === 'cancelled');
+  } finally {
+    google.close();
+  }
+});
+
+test('Google Drive sync between two devices', async () => {
+  const { syncOnce, emptyState } = require('../src/shared/sync');
+  const { google, drive } = await driveRig();
+  const body = (t) => ({ ops: [{ insert: `${t}\n` }] });
+  try {
+    const desk = { store: new NoteStore(path.join(tmp(), 'notes')), drive: drive(), state: emptyState() };
+    const phone = { store: new NoteStore(path.join(tmp(), 'notes')), drive: drive(), state: emptyState() };
+    const sync = async (d) => syncOnce(d);
+
+    // first sync uploads everything; the phone then receives it
+    const work = desk.store.createFolder('Work');
+    const a = desk.store.create({ title: 'Alpha', folderId: work.id });
+    desk.store.update(a.id, { content: body('one'), text: 'one' });
+    const b = desk.store.create({ title: 'Beta' });
+    assert.deepEqual(await sync(desk), { changedLocal: false, pulled: 0, pushed: 3, deleted: 0, conflicts: 0 });
+    let r = await sync(phone);
+    assert.deepEqual([r.pulled, r.pushed, r.changedLocal], [2, 0, true]);
+    assert.equal(phone.store.get(a.id).text, 'one');
+    assert.equal(phone.store.listFolders()[0].name, 'Work');
+    assert.equal(phone.store.list({ filter: `folder:${work.id}` }).length, 1);
+
+    // nothing changed: a sync pass transfers nothing
+    const before = google.state.requests.length;
+    assert.deepEqual(await sync(desk), { changedLocal: false, pulled: 0, pushed: 0, deleted: 0, conflicts: 0 });
+    assert.deepEqual(await sync(phone), { changedLocal: false, pulled: 0, pushed: 0, deleted: 0, conflicts: 0 });
+    assert.ok(google.state.requests.slice(before).every((q) => q === 'GET /drive/v3/files'), 'only listings, no transfers');
+
+    // an edit on the phone reaches the desktop, and the reverse
+    phone.store.update(a.id, { content: body('two'), text: 'two' });
+    assert.equal((await sync(phone)).pushed, 1);
+    assert.equal((await sync(desk)).pulled, 1);
+    assert.equal(desk.store.get(a.id).text, 'two');
+    desk.store.update(b.id, { tags: ['x'], pinned: true });
+    await sync(desk);
+    await sync(phone);
+    assert.deepEqual([phone.store.get(b.id).tags, phone.store.get(b.id).pinned], [['x'], true]);
+
+    // a new note made on the phone, and a folder made on each side
+    const c = phone.store.create({ title: 'From phone' });
+    phone.store.createFolder('Phone folder');
+    desk.store.createFolder('Desk folder');
+    await sync(phone);
+    await sync(desk);
+    await sync(phone);
+    assert.ok(desk.store.get(c.id));
+    for (const d of [desk, phone]) assert.deepEqual(d.store.listFolders().map((f) => f.name), ['Desk folder', 'Phone folder', 'Work']);
+
+    // the same note edited on both before syncing: both versions survive on both devices
+    desk.store.update(a.id, { content: body('desk edit'), text: 'desk edit' });
+    phone.store.update(a.id, { content: body('phone edit'), text: 'phone edit' });
+    await sync(desk);
+    r = await sync(phone);
+    assert.equal(r.conflicts, 1);
+    assert.equal(phone.store.get(a.id).text, 'phone edit');
+    await sync(desk);
+    for (const d of [desk, phone]) {
+      const texts = d.store.list().filter((n) => n.title.startsWith('Alpha')).map((n) => d.store.get(n.id).text).sort();
+      assert.deepEqual(texts, ['desk edit', 'phone edit']);
+      assert.equal(d.store.list().filter((n) => /version from another device/.test(n.title)).length, 1);
+    }
+    assert.equal((await sync(phone)).conflicts, 0, 'a conflict is reported once');
+
+    // deleting for good on one device removes it from the other; Trash is just a flag
+    desk.store.update(b.id, { trashed: true });
+    await sync(desk);
+    await sync(phone);
+    assert.equal(phone.store.list({ filter: 'trash' }).length, 1);
+    phone.store.remove(b.id);
+    assert.equal((await sync(phone)).deleted, 1);
+    r = await sync(desk);
+    assert.deepEqual([r.deleted, r.changedLocal], [1, true]);
+    assert.equal(desk.store.get(b.id), null);
+    await sync(phone);
+    assert.equal([...google.files.values()].filter((f) => f.name === `${b.id}.json`).length, 0);
+
+    // deleted on one device but edited on the other: the edit wins
+    desk.store.remove(c.id);
+    phone.store.update(c.id, { content: body('still needed'), text: 'still needed' });
+    await sync(phone);
+    await sync(desk);
+    assert.equal(desk.store.get(c.id).text, 'still needed');
+
+    // a brand-new device joins and gets everything
+    const tablet = { store: new NoteStore(path.join(tmp(), 'notes')), drive: drive(), state: emptyState() };
+    await sync(tablet);
+    assert.equal(tablet.store.list().length, desk.store.list().length);
+    // exactly one Drive file per note
+    const names = [...google.files.values()].filter((f) => f.name.endsWith('.json')).map((f) => f.name);
+    assert.equal(new Set(names).size, names.length);
+
+    // the Drive folder is deleted by hand: the next sync rebuilds it without losing notes
+    for (const id of [...google.files.keys()]) google.files.delete(id);
+    await sync(desk);
+    assert.equal([...google.files.values()].filter((f) => /^[a-f0-9-]{36}\.json$/.test(f.name)).length, desk.store.list().length + desk.store.list({ filter: 'trash' }).length);
+  } finally {
+    google.close();
+  }
+});

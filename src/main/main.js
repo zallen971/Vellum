@@ -28,6 +28,7 @@ const { WavWriter, serveFile } = require('./audio-file');
 const { parseVocabulary, applyVocabulary } = require('./vocab');
 const { Calendar } = require('./calendar');
 const { hasNotes, migrate } = require('./data-dir');
+const { SyncManager } = require('../shared/sync-manager');
 const meetingDetect = require('./meeting-detect');
 
 const RELEASES = { owner: 'zallen971', repo: 'Note-App' };
@@ -143,9 +144,38 @@ function moveDataDir(target) {
   const { adopted } = migrate(current, target);
   settings.set({ dataDir: path.resolve(target) === path.resolve(app.getPath('userData')) ? '' : target });
   openStore();
+  fs.rmSync(driveStateFile(), { force: true }); // a different set of files: compare afresh
+  driveSync.schedule(3000);
   send('data:changed');
   return { dataDir: dataDir(), adopted, previous: current };
 }
+
+// ------------------------------------------------------- Google Drive sync
+
+const driveStateFile = () => path.join(app.getPath('userData'), 'gdrive-state.json');
+
+const driveSync = new SyncManager({
+  getStore: () => store,
+  config: () => ({
+    clientId: settings.all().googleClientId,
+    clientSecret: settings.getSecret('google-secret') || '',
+    refreshToken: settings.getSecret('google-token') || '',
+  }),
+  saveToken: (token) => settings.setSecret('google-token', token),
+  loadState: () => {
+    try {
+      return JSON.parse(fs.readFileSync(driveStateFile(), 'utf8'));
+    } catch {
+      return null;
+    }
+  },
+  saveState: (state) => fs.writeFileSync(driveStateFile(), JSON.stringify(state)),
+  onStatus: (status) => send('drive:status', status),
+  onLocalChange: () => send('data:changed'),
+  canRun: () => !rec.active, // a recording rewrites its note every few seconds
+  fetch: (url, init) => net.fetch(url, init),
+  bases: testEnv.NOTEAPP_GOOGLE_BASE ? { authBase: testEnv.NOTEAPP_GOOGLE_BASE, apiBase: testEnv.NOTEAPP_GOOGLE_BASE } : {},
+});
 
 // ---------------------------------------------------------------- calendar
 
@@ -318,6 +348,7 @@ async function recStop() {
   }
   Object.assign(rec, { worker: null, noteId: null, wav: null });
   updateTray();
+  driveSync.schedule(3000);
   return { noteId };
 }
 
@@ -395,7 +426,10 @@ async function checkForUpdates() {
 function handle(channel, fn) {
   ipcMain.handle(channel, async (event, ...args) => {
     if (!win || event.sender !== win.webContents) throw new Error('Unauthorized');
-    return fn(...args);
+    const out = await fn(...args);
+    // Anything that may have changed a note or folder is followed by a sync.
+    if (/^(notes|folders|ai):/.test(channel) && !/:(list|get|export)$/.test(channel)) driveSync.schedule();
+    return out;
   });
 }
 
@@ -457,6 +491,7 @@ function publicSettings() {
     ...s,
     hasApiKey: settings.hasApiKey() || !!testSummary || !!testAnswer,
     msSignedIn: !!settings.getSecret('ms-token'),
+    hasGoogleSecret: !!settings.getSecret('google-secret'),
     dataDir: dataDir(),
     dataDirIsDefault: !s.dataDir,
     platform: process.platform,
@@ -467,7 +502,12 @@ function publicSettings() {
 
 function registerIpc() {
   handle('notes:list', (opts) => store.list(opts));
-  handle('notes:get', (id) => store.get(id));
+  handle('notes:get', (id) => {
+    const note = store.get(id);
+    if (!note || !note.meeting || !note.meeting.hasAudio) return note;
+    // Recordings stay on the computer that made them; other devices only get the transcript.
+    return { ...note, meeting: { ...note.meeting, hasAudio: fs.existsSync(audioFile(id)) } };
+  });
   handle('notes:create', (fields) =>
     store.create(fields && typeof fields === 'object' ? { title: String(fields.title || ''), folderId: fields.folderId || null } : {}),
   );
@@ -515,6 +555,22 @@ function registerIpc() {
   });
   handle('data:reset', () => ({ ...moveDataDir(app.getPath('userData')), settings: publicSettings() }));
   handle('data:reveal', () => shell.openPath(dataDir()));
+
+  handle('drive:status', () => driveSync.getStatus());
+  handle('drive:signIn', async (creds) => {
+    const c = creds || {};
+    if (typeof c.clientId === 'string') settings.set({ googleClientId: c.clientId.trim() });
+    if (typeof c.clientSecret === 'string' && c.clientSecret.trim()) settings.setSecret('google-secret', c.clientSecret.trim());
+    const info = await driveSync.signIn();
+    shell.openExternal(info.verificationUrl);
+    return info;
+  });
+  handle('drive:cancel', () => {
+    driveSync.cancelSignIn();
+    driveSync._set({ state: driveSync.signedIn() ? 'idle' : 'off', message: '' });
+  });
+  handle('drive:signOut', () => driveSync.signOut());
+  handle('drive:syncNow', () => driveSync.run());
 
   handle('calendar:signIn', async () => {
     const out = await calendar().signIn((url) => shell.openExternal(url));
@@ -747,6 +803,10 @@ app.on('second-instance', showWindow);
 
 app.whenReady().then(() => {
   const userData = app.getPath('userData');
+  // Test machines have no keychain; let automated tests store secrets anyway.
+  if (testEnv.NOTEAPP_TEST_SECRETS && process.platform === 'linux') {
+    require('electron').safeStorage.setUsePlainTextEncryption(true);
+  }
   openStore();
   models = new ModelManager(path.join(userData, 'models'), (url, init) => net.fetch(url, init));
 
@@ -783,6 +843,7 @@ app.whenReady().then(() => {
   createTray();
   registerShortcut();
   detectTimer = setInterval(pollMeetings, 5000);
+  driveSync.start();
   setTimeout(checkForUpdates, 8000);
 
   app.on('activate', showWindow);

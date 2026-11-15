@@ -25,6 +25,7 @@
     <div class="section-head" id="tags-head" hidden><span>Tags</span></div>
     <nav id="tags"></nav>
     <div class="spacer"></div>
+    <button id="sync-status" class="link small" hidden></button>
     <div id="meeting-status" class="muted small"></div>
     <button id="btn-settings" class="btn ghost">Settings</button>
   </aside>
@@ -146,6 +147,17 @@
     <h3>Names and vocabulary</h3>
     <p class="muted small">One entry per line. A name on its own fixes its spelling and capitalisation; <code>heard = correct</code> replaces a phrase the transcript keeps getting wrong. Applies to new recordings and is given to the AI as correct spellings.</p>
     <textarea id="set-vocabulary" rows="4" spellcheck="false" placeholder="Kubernetes&#10;bob johnson auto = Bob Johnson Auto"></textarea>
+
+    <h3>Google Drive sync</h3>
+    <p class="muted small">Keeps your notes the same on your computers and phones through your own Google Drive. Needs a one-time setup in Google Cloud; the README has the steps. The app can only see the files it creates in Drive. Audio recordings are not synced.</p>
+    <label class="row"><span>Client ID</span><input id="set-g-client" type="text" class="text" placeholder="…apps.googleusercontent.com" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+    <label class="row"><span>Client secret</span><input id="set-g-secret" type="password" class="text" spellcheck="false" autocomplete="off"></label>
+    <div id="drive-code" class="hint" hidden>
+      <div>Enter this code at <strong>google.com/device</strong> to connect:</div>
+      <div id="drive-user-code"></div>
+      <div class="key-row"><button id="btn-drive-open" class="btn small-btn">Open Google</button><button id="btn-drive-copy" class="link">Copy code</button><button id="btn-drive-cancel" class="link">Cancel</button></div>
+    </div>
+    <div class="row"><span id="drive-status" class="muted small"></span><span class="key-row"><button id="btn-drive-signin" class="btn small-btn">Sign in with Google</button><button id="btn-drive-sync" class="btn small-btn" hidden>Sync now</button><button id="btn-drive-signout" class="link danger" hidden>Sign out</button></span></div>
 
     <h3>Outlook calendar</h3>
     <p class="muted small">Names each recording after the meeting on your calendar and lists who was invited. Needs a one-time app registration in Microsoft Entra; the README has the steps.</p>

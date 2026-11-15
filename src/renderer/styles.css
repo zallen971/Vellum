@@ -126,6 +126,10 @@ textarea#set-vocabulary { width: 100%; border: 1px solid var(--border); border-r
 .row input.text { padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); width: 300px; max-width: 60%; outline: none; }
 .path { word-break: break-all; user-select: text; }
 code { font: 12px ui-monospace, Consolas, Menlo, monospace; background: var(--bg-hover); padding: 0 4px; border-radius: 3px; }
+#sync-status { text-align: left; padding: 2px 4px; }
+#sync-status.problem { color: var(--danger); }
+#drive-user-code { font: 600 22px ui-monospace, Consolas, Menlo, monospace; letter-spacing: .08em; margin: 6px 0 8px; user-select: all; }
+#drive-code { margin-bottom: 8px; }
 #meeting-status { padding: 0 4px; }
 @keyframes pulse { 50% { opacity: .3; } }
 

@@ -16,6 +16,8 @@ const path = require('path');
   const modelsSrc = process.env.NOTEAPP_TEST_MODELS;
   const wav = process.env.NOTEAPP_TEST_WAV;
   const withAudio = !!(modelsSrc && wav);
+  const { startMockGoogle } = require('./mock-google');
+  const google = process.env.NOTEAPP_TEST_APP ? null : await startMockGoogle(); // test hooks are off in installed builds
   if (withAudio) {
     fs.cpSync(modelsSrc, path.join(userData, 'models'), { recursive: true });
     fs.writeFileSync(
@@ -23,12 +25,12 @@ const path = require('path');
       JSON.stringify({ modelId: 'tiny.en', saveAudio: true, vocabulary: 'lovely child = Lovely Child' }),
     );
   }
-  const args = [path.join(__dirname, '..'), '--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'];
+  const args = [path.join(__dirname, '..'), '--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--password-store=basic'];
   if (withAudio) args.push(`--use-file-for-fake-audio-capture=${wav}%noloop`);
   const app = await electron.launch({
     args: process.env.NOTEAPP_TEST_APP ? args.slice(1) : args,
     executablePath: process.env.NOTEAPP_TEST_APP || require('electron'),
-    env: { ...process.env, NOTEAPP_USER_DATA: userData },
+    env: { ...process.env, NOTEAPP_USER_DATA: userData, ...(google ? { NOTEAPP_GOOGLE_BASE: google.base, NOTEAPP_TEST_SECRETS: '1' } : {}) },
   });
   const page = await app.firstWindow();
   const errors = [];
@@ -159,6 +161,39 @@ const path = require('path');
   await page.click('[data-filter=all]');
   await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 3);
 
+  // Google Drive sync: sign in with a code, notes upload, and a change made
+  // "on the phone" (written straight to the mock Drive) arrives here
+  if (google) {
+    await app.evaluate(({ shell }) => {
+      shell.openExternal = async () => {}; // do not launch a browser during the test
+    });
+    await page.click('#btn-settings');
+    await page.fill('#set-g-client', 'cid');
+    await page.fill('#set-g-secret', 'sec');
+    await page.click('#btn-drive-signin');
+    await page.waitForSelector('#drive-user-code:has-text("ABCD-EFGH"), .toast.error');
+    assert.equal(await page.locator('.toast.error').allTextContents().then((t) => t.join(' | ')), '');
+    google.state.approved = true;
+    await page.waitForSelector('#drive-status:has-text("Synced with Google Drive")', { timeout: 30000 });
+    await page.click('#settings button[value=close]');
+    const driveNotes = () => [...google.files.values()].filter((f) => /^[a-f0-9-]{36}\.json$/.test(f.name));
+    assert.equal(driveNotes().length, 3);
+    const onDrive = driveNotes().find((f) => f.content.includes('"title":"Grocery list"'));
+    const edited = JSON.parse(onDrive.content);
+    Object.assign(edited, { title: 'Grocery list (from phone)', rev: 'phone1', updatedAt: Date.now() });
+    onDrive.content = JSON.stringify(edited);
+    onDrive.modifiedTime = new Date(Date.now() + 5000).toISOString();
+    await page.click('#sync-status');
+    await page.waitForSelector('#note-list li:has-text("Grocery list (from phone)")', { timeout: 30000 });
+    // and a local edit goes up
+    await page.click('#note-list li:has-text("Quarterly plan v2")');
+    await page.waitForFunction(() => document.querySelector('#title').value === 'Quarterly plan v2');
+    await page.fill('#title', 'Quarterly plan v3');
+    await page.waitForFunction(() => document.querySelector('#note-list li.active .name').textContent === 'Quarterly plan v3');
+    for (let i = 0; i < 40 && !driveNotes().some((f) => f.content.includes('Quarterly plan v3')); i++) await page.waitForTimeout(500);
+    assert.ok(driveNotes().some((f) => f.content.includes('Quarterly plan v3')), 'local edit reached Drive');
+  }
+
   // settings dialog lists models
   await page.click('#btn-settings');
   await page.waitForSelector('#model-list .model');
@@ -236,6 +271,7 @@ const path = require('path');
 
   assert.deepEqual(errors, []);
   await app.close();
+  if (google) google.close();
   // notes survived on disk
   assert.ok(fs.readdirSync(path.join(userData, 'notes')).length >= 2);
   fs.rmSync(userData, { recursive: true, force: true });
