@@ -83,6 +83,33 @@ function audioFile(noteId) {
   return path.join(dataDir(), 'audio', `${noteId}.wav`);
 }
 
+let watcher = null;
+let watchTimer = null;
+
+/** Checks for notes changed by a sync service and tells the window if any were. */
+function syncFromDisk() {
+  try {
+    if (store.refresh()) send('data:changed');
+  } catch {
+    // folder temporarily unavailable
+  }
+}
+
+function watchStore() {
+  if (watcher) watcher.close();
+  watcher = null;
+  try {
+    // Not every drive reports changes; the window's focus event is the fallback.
+    watcher = fs.watch(store.dir, () => {
+      clearTimeout(watchTimer);
+      watchTimer = setTimeout(syncFromDisk, 1500);
+    });
+    watcher.on('error', () => {});
+  } catch {
+    watcher = null;
+  }
+}
+
 function openStore() {
   let dir = dataDir();
   try {
@@ -93,6 +120,7 @@ function openStore() {
     settings.set({ dataDir: '' });
     store = new NoteStore(path.join(dir, 'notes'));
   }
+  watchStore();
 }
 
 /** Moves the notes to another folder (for example one synced by OneDrive). */
@@ -443,7 +471,11 @@ function registerIpc() {
   handle('notes:create', (fields) =>
     store.create(fields && typeof fields === 'object' ? { title: String(fields.title || ''), folderId: fields.folderId || null } : {}),
   );
-  handle('notes:update', (id, patch) => NoteStore.meta(store.update(id, patch)));
+  handle('notes:update', (id, patch, base) => {
+    const note = store.update(id, patch, { base: typeof base === 'string' ? base : null });
+    const conflict = store.takeConflicts().find((c) => c.id === id);
+    return { ...NoteStore.meta(note), conflictCopyId: conflict ? conflict.copyId : null };
+  });
   handle('notes:editSegment', (id, segmentId, text) => store.editSegment(id, String(segmentId), text));
   handle('notes:delete', (id) => {
     store.remove(id);
@@ -692,13 +724,7 @@ function createWindow() {
   });
   // Notes synced from another computer show up when the window regains focus.
   win.on('focus', () => {
-    if (rec.active || !settings.all().dataDir) return;
-    try {
-      store.load();
-      send('data:changed');
-    } catch {
-      // folder temporarily unavailable
-    }
+    syncFromDisk();
   });
   win.on('close', (e) => {
     if (!rec.active || quitting) return;

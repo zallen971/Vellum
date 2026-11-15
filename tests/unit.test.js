@@ -297,3 +297,88 @@ test('moving notes to another folder copies them and keeps the original', () => 
   assert.deepEqual(migrate(c, b), { adopted: true });
   assert.equal(new NoteStore(path.join(b, 'notes')).list().length, 1);
 });
+
+test('edits from two computers: both versions are kept', () => {
+  const dir = path.join(tmp(), 'notes');
+  const a = new NoteStore(dir); // this computer
+  const b = new NoteStore(dir); // the other computer, same synced folder
+  const body = (t) => ({ ops: [{ insert: `${t}\n` }] });
+  const note = a.create({ title: 'Plan' });
+  const v1 = a.update(note.id, { content: body('first'), text: 'first' }, { base: '' });
+  assert.equal(a.takeConflicts().length, 0);
+  assert.ok(v1.rev);
+  const opened = v1.rev; // both computers have this version open
+
+  // The other computer saves; then this one saves a different edit from the same starting point.
+  b.refresh();
+  b.update(note.id, { content: body('from laptop'), text: 'from laptop' }, { base: opened });
+  assert.equal(b.takeConflicts().length, 0);
+  const mine = a.update(note.id, { content: body('from desktop'), text: 'from desktop' }, { base: opened });
+  const [conflict] = a.takeConflicts();
+  assert.ok(conflict, 'clash detected');
+  assert.equal(a.get(note.id).text, 'from desktop'); // my edit stays where I was typing
+  const copy = a.get(conflict.copyId);
+  assert.equal(copy.text, 'from laptop');
+  assert.match(copy.title, /^Plan \(version from another computer\)$/);
+  assert.equal(new NoteStore(dir).list().length, 2);
+
+  // Continuing to type afterwards is not a new clash.
+  a.update(note.id, { content: body('from desktop!'), text: 'from desktop!' }, { base: mine.rev });
+  assert.equal(a.takeConflicts().length, 0);
+
+  // Things that are not edits to the text never count as a clash:
+  // transcript lines arriving during a recording, pinning, tags, moving folders.
+  const rev = a.get(note.id).rev;
+  a.appendTranscript(note.id, [{ id: 'x', start: 1, text: 'hello' }]);
+  a.update(note.id, { pinned: true });
+  a.update(note.id, { tags: ['t'] });
+  a.update(note.id, { content: body('typing during a meeting'), text: 't' }, { base: rev });
+  assert.equal(a.takeConflicts().length, 0);
+
+  // The same text saved on both sides is not a clash either.
+  b.refresh();
+  const same = a.get(note.id).rev;
+  b.update(note.id, { content: body('identical'), text: 'identical' }, { base: same });
+  a.update(note.id, { content: body('identical'), text: 'identical' }, { base: same });
+  assert.equal(a.takeConflicts().length, 0);
+
+  // A pin made elsewhere is merged with a text edit made here, not overwritten.
+  b.refresh();
+  const r2 = a.get(note.id).rev;
+  b.update(note.id, { pinned: false, tags: ['remote'] });
+  a.update(note.id, { content: body('local text'), text: 'local text' }, { base: r2 });
+  assert.equal(a.takeConflicts().length, 0);
+  assert.deepEqual([a.get(note.id).tags, a.get(note.id).pinned, a.get(note.id).text], [['remote'], false, 'local text']);
+});
+
+test('changes and conflict files left by a sync service are picked up', () => {
+  const dir = path.join(tmp(), 'notes');
+  const a = new NoteStore(dir);
+  const b = new NoteStore(dir);
+  const n = a.create({ title: 'Shared' });
+  const gone = a.create({ title: 'Deleted elsewhere' });
+  assert.equal(a.refresh(), false, 'own writes are not reported as outside changes');
+  assert.equal(b.refresh(), true);
+  assert.equal(b.list().length, 2);
+  b.update(n.id, { title: 'Renamed elsewhere' });
+  b.remove(gone.id);
+  b.createFolder('From laptop');
+  assert.equal(a.refresh(), true);
+  assert.deepEqual(a.list().map((x) => x.title), ['Renamed elsewhere']);
+  assert.equal(a.listFolders()[0].name, 'From laptop');
+
+  // OneDrive / Google Drive style duplicates of one note
+  const file = path.join(dir, `${n.id}.json`);
+  const other = { ...JSON.parse(fs.readFileSync(file, 'utf8')), text: 'the other side', content: { ops: [{ insert: 'the other side\n' }] } };
+  fs.writeFileSync(path.join(dir, `${n.id}-LAPTOP.json`), JSON.stringify(other));
+  fs.copyFileSync(file, path.join(dir, `${n.id} (1).json`)); // identical duplicate: just removed
+  fs.writeFileSync(path.join(dir, 'desktop.ini.json'), '{"not":"a note"}');
+  assert.equal(a.refresh(), true);
+  assert.deepEqual(a.list().map((x) => x.title).sort(), ['Renamed elsewhere', 'Renamed elsewhere (conflict copy)']);
+  assert.deepEqual(fs.readdirSync(dir).filter((f) => f.includes('LAPTOP') || f.includes('(1)')), []);
+  assert.ok(fs.existsSync(path.join(dir, 'desktop.ini.json')), 'unrelated files are left alone');
+  // Another computer adopting the same stray file ends up with the same note, not a third copy.
+  fs.writeFileSync(path.join(dir, `${n.id}-LAPTOP.json`), JSON.stringify(other));
+  b.refresh();
+  assert.equal(new NoteStore(dir).list().length, 2);
+});

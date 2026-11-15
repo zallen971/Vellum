@@ -133,9 +133,16 @@ async function save() {
     content: quill.getContents(),
     text: quill.getText().trim(),
   };
-  Object.assign(state.note, patch);
+  const note = state.note;
+  Object.assign(note, patch);
   try {
-    await api.notes.update(id, patch);
+    // The version this edit started from lets the app notice a clash with another computer.
+    const meta = await api.notes.update(id, patch, note.rev || '');
+    note.rev = meta.rev;
+    note.updatedAt = meta.updatedAt;
+    if (meta.conflictCopyId) {
+      toast('This note was also changed on another computer. That version was kept as a separate note.', { ms: 9000 });
+    }
     await refreshList();
   } catch (err) {
     state.dirty = true;
@@ -1216,7 +1223,8 @@ api.data.onChanged(async () => {
   if (!state.note || state.dirty || document.activeElement.closest('#transcript')) return;
   const fresh = await api.notes.get(state.note.id);
   if (!fresh) showNote(null);
-  else if (fresh.updatedAt !== state.note.updatedAt) showNote(fresh);
+  else if ((fresh.rev || '') !== (state.note.rev || '') || (fresh.transcript || []).length !== (state.note.transcript || []).length) showNote(fresh);
+  else Object.assign(state.note, { pinned: fresh.pinned, folderId: fresh.folderId, tags: fresh.tags, updatedAt: fresh.updatedAt });
 });
 
 api.update.onReady(({ version }) => {

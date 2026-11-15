@@ -117,9 +117,22 @@ IDs.
 Notes are plain files. **Settings → Storage and backup → Move notes…** moves
 them into any folder you choose; pick one inside OneDrive (or a similar synced
 folder) to get automatic backup. Point Note App on a second computer at the
-same folder and it uses the same notes. Changes made elsewhere appear when you
-switch back to the app. Avoid editing on two computers at the same moment:
-the sync service decides which copy wins.
+same folder and it uses the same notes. Google Drive for desktop works the
+same way; mark the folder **Available offline** so the note files are really
+on the disk.
+
+Changes made on another computer appear on their own within a few seconds of
+the sync service delivering them. If the same note was edited in two places
+before they synced, nothing is overwritten:
+
+- Your version stays in the note you are typing in, and the other one is kept
+  beside it as **"<title> (version from another computer)"**.
+- Duplicate files that OneDrive or Google Drive create for their own conflicts
+  are turned into a note named **"<title> (conflict copy)"**.
+
+Compare the two, keep what you need, and delete the other. Pinning, tags,
+folders and transcript lines never cause a conflict copy; only differing edits
+to a note's title or text do.
 
 The folder contains `notes/` (one file per note), `folders.json`, and `audio/`
 if you keep recordings.

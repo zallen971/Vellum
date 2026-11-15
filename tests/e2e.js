@@ -129,6 +129,36 @@ const path = require('path');
   await page.waitForSelector('.ql-editor img');
   assert.equal(await page.evaluate(() => document.querySelector('.ql-editor img').naturalWidth), 1600);
 
+  // conflict safety: the open note is changed "on another computer" while it has unsaved typing
+  await page.click('#note-list li:has-text("Grocery")');
+  await page.waitForFunction(() => document.querySelector('#title').value === 'Grocery list');
+  const notesDir = path.join(userData, 'notes');
+  const groceryFile = fs.readdirSync(notesDir).map((f) => path.join(notesDir, f)).find((f) => fs.readFileSync(f, 'utf8').includes('Grocery list'));
+  const remote = JSON.parse(fs.readFileSync(groceryFile, 'utf8'));
+  await page.click('.ql-editor');
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' and pears');
+  Object.assign(remote, { content: { ops: [{ insert: 'Bananas from the laptop\n' }] }, text: 'Bananas from the laptop', rev: 'remote1', updatedAt: Date.now() });
+  fs.writeFileSync(groceryFile, JSON.stringify(remote));
+  await page.waitForSelector('.toast:has-text("another computer")');
+  await page.waitForSelector('#note-list li:has-text("Grocery list (version from another computer)")');
+  assert.match(await page.textContent('.ql-editor'), /and pears/); // my typing is untouched
+  const saved = fs.readdirSync(notesDir).map((f) => JSON.parse(fs.readFileSync(path.join(notesDir, f), 'utf8')));
+  assert.ok(saved.some((n) => /and pears/.test(n.text)) && saved.some((n) => n.text === 'Bananas from the laptop'));
+  // a note that is not being edited simply updates in place
+  const planFile = fs.readdirSync(notesDir).map((f) => path.join(notesDir, f)).find((f) => fs.readFileSync(f, 'utf8').includes('"title":"Quarterly plan"'));
+  const plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
+  fs.writeFileSync(planFile, JSON.stringify({ ...plan, title: 'Quarterly plan v2', rev: 'remote2', updatedAt: Date.now() }));
+  await page.waitForSelector('#note-list li:has-text("Quarterly plan v2")', { timeout: 15000 });
+  await page.click('#note-list li:has-text("version from another computer")');
+  await page.waitForFunction(() => document.querySelector('.ql-editor').textContent.includes('Bananas'));
+  await page.click('#btn-delete');
+  await page.click('[data-filter=trash]');
+  await page.click('#btn-empty-trash');
+  await page.waitForSelector('#list-empty:has-text("Trash is empty")');
+  await page.click('[data-filter=all]');
+  await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 3);
+
   // settings dialog lists models
   await page.click('#btn-settings');
   await page.waitForSelector('#model-list .model');
