@@ -1,8 +1,10 @@
 # Note App
 
 A notes app for Windows and macOS that records your Zoom and Microsoft Teams
-meetings and turns them into transcribed, searchable notes. Transcription runs
-on your own computer; meeting audio is never uploaded.
+meetings and turns them into transcribed, searchable notes, with companion
+apps for iPhone and Android. Transcription runs on your own computer; meeting
+audio is never uploaded. Notes sync between your devices through your own
+Google Drive.
 
 ## What it does
 
@@ -88,6 +90,104 @@ Both read this repository's GitHub Releases, which only works while the
 repository is **public**. If it is private, turn the option off in Settings
 and install new versions by hand.
 
+## Phone apps
+
+The iPhone and Android apps are companions to the desktop app. They share its
+editor and note format.
+
+| | Phone | Computer |
+| --- | --- | --- |
+| Read, write and search notes; folders, tags, pictures | Yes | Yes |
+| Read and correct meeting transcripts | Yes | Yes |
+| Sync through Google Drive | Yes | Yes |
+| Record and transcribe meetings | No | Yes |
+| AI summaries and questions, export, calendar | No | Yes |
+
+Phones do not let one app hear another app's call audio, so recording Zoom
+and Teams calls stays on the computer. Saved audio also stays on the computer
+that recorded it; the transcript syncs everywhere.
+
+### Android
+
+Download `Note-App-<version>.apk` from the
+[Releases page](https://github.com/zallen971/Note-App/releases/latest) on the
+phone and open it. Android asks once to allow installing apps from your
+browser or file manager. Later versions install over the top and keep your
+notes.
+
+### iPhone
+
+Apple only allows installing an app you built and signed yourself, so this
+needs a Mac with Xcode and your Apple ID:
+
+```bash
+cd mobile
+npm install
+npm run ios        # builds the app and opens the project in Xcode
+```
+
+In Xcode select the **App** target → **Signing & Capabilities**, choose your
+team (your Apple ID), connect the iPhone and press **Run**. With a free Apple
+ID the app stops opening after 7 days and has to be run from Xcode again; a
+paid Apple Developer membership extends that to a year and allows TestFlight.
+
+### Working on the phone apps
+
+```bash
+cd mobile
+npm install
+npm run android    # builds and opens Android Studio
+npm run ios        # builds and opens Xcode (Mac only)
+```
+
+`mobile/build.js` assembles the app's web content from `src/renderer` and
+`src/shared`, so interface changes reach desktop and phones together.
+`npm run test:mobile` (from the repository root) runs the phone app in a
+phone-sized browser against a stand-in Google service.
+
+## Sync with Google Drive
+
+Sync keeps notes, folders and tags the same on every computer and phone. The
+files live in a folder called **Note App Sync** in your own Google Drive; there
+is no other server. It needs a one-time setup in Google Cloud, which is free.
+
+1. Open the [Google Cloud console](https://console.cloud.google.com), create a
+   project (any name) and select it.
+2. **APIs & Services → Library**: find **Google Drive API** and click
+   **Enable**.
+3. **APIs & Services → OAuth consent screen** (also shown as *Google Auth
+   Platform*): choose **External**, enter an app name and your email, and
+   save. Then set the publishing status to **In production**. While it says
+   *Testing*, Google signs you out every 7 days.
+4. **APIs & Services → Credentials → Create credentials → OAuth client ID**.
+   For **Application type** choose **TVs and Limited Input devices**. Copy the
+   **Client ID** and **Client secret**.
+5. On each device open Note App → **Settings → Google Drive sync**, paste the
+   two values and choose **Sign in with Google**. The app shows a short code;
+   enter it at `google.com/device` and approve. Google may first warn that the
+   app is unverified, which is expected for a personal project: choose
+   **Advanced** and continue.
+
+Use the same client ID and secret on every device; keeping them in a password
+manager makes the phones easier to set up.
+
+How it behaves:
+
+- Changes sync a few seconds after you stop typing, every couple of minutes,
+  and when the app comes back to the foreground. The sidebar shows the last
+  sync time; click it to sync now.
+- The app asks only for permission to see files it created itself. It cannot
+  read anything else in your Drive.
+- If the same note was edited on two devices before they synced, both are
+  kept: yours stays in place and the other appears as **"<title> (version
+  from another device)"**.
+- Deleting a note for good (emptying Trash) removes it from every device.
+  Moving a note to Trash just syncs the Trash.
+- Audio recordings are not synced.
+
+Use either this or a synced notes folder (below) on a given computer, not
+both.
+
 ## Connect your Outlook calendar
 
 This is a one-time setup by a Microsoft 365 administrator. It creates an app
@@ -143,10 +243,12 @@ if you keep recordings.
   only saved if you turn on **Keep the audio**.
 - Notes and transcripts are stored locally as files. There is no account.
 - Data leaves the computer only when you use an optional online feature: a
-  transcript sent to Anthropic for a summary or a question, the calendar
-  lookup with Microsoft, update checks, and the one-time speech model download.
-- The Claude API key and the Microsoft sign-in token are encrypted with the
-  operating system keychain.
+  transcript sent to Anthropic for a summary or a question, notes synced to
+  your own Google Drive, the calendar lookup with Microsoft, update checks,
+  and the one-time speech model download.
+- On computers the Claude API key and the Microsoft and Google sign-ins are
+  encrypted with the operating system keychain. On phones the Google sign-in
+  is kept in the app's private storage.
 
 ## Keyboard shortcuts
 
@@ -190,6 +292,8 @@ Release.
 | Calendar | Microsoft Graph, OAuth authorization-code flow with PKCE |
 | Export | Chromium print-to-PDF, `docx` |
 | Updates | `electron-updater` (Windows) |
+| Sync | Google Drive API (`drive.file` scope, device-code sign-in), shared engine in `src/shared` |
+| Phone apps | Capacitor (`mobile/`), reusing the desktop interface |
 
 Speech models are downloaded from the sherpa-onnx GitHub releases into the
 app's own data folder (`%APPDATA%\Note App` on Windows,

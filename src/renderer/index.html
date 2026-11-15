@@ -11,7 +11,7 @@
 <div id="app">
   <aside id="sidebar">
     <div class="drag-strip"></div>
-    <div class="brand">Note App</div>
+    <div class="brand">Note App<button id="btn-close-menu" class="link mobile-only">Done</button></div>
     <button id="btn-new" class="btn primary">New note</button>
     <button id="btn-record" class="btn record"><span class="dot"></span><span id="btn-record-label">Record meeting</span></button>
     <nav id="filters">
@@ -32,6 +32,11 @@
 
   <section id="list-pane">
     <div class="drag-strip"></div>
+    <div class="topbar mobile-only">
+      <button id="btn-menu" class="link" aria-label="Folders and settings">Menu</button>
+      <span id="pane-title" class="strong-text">All notes</span>
+      <button id="btn-new-m" class="btn small-btn primary">New</button>
+    </div>
     <div class="search-row">
       <input id="search" type="search" placeholder="Search notes and transcripts" autocomplete="off" spellcheck="false">
     </div>
@@ -43,6 +48,7 @@
 
   <main id="editor-pane">
     <div class="drag-strip"></div>
+    <div class="topbar mobile-only"><button id="btn-back" class="link">‹ Notes</button></div>
     <div id="banner" hidden>
       <span id="banner-text"></span>
       <span class="banner-actions">
@@ -110,6 +116,7 @@
   </form>
   <div class="dialog-body">
     <div id="settings-hint" class="hint" hidden></div>
+    <div class="desktop-only">
 
     <h3>Speech recognition</h3>
     <p class="muted small">Transcription runs on this computer. Meeting audio is never uploaded. Download one model to get started; the active model is the one selected.</p>
@@ -148,6 +155,7 @@
     <p class="muted small">One entry per line. A name on its own fixes its spelling and capitalisation; <code>heard = correct</code> replaces a phrase the transcript keeps getting wrong. Applies to new recordings and is given to the AI as correct spellings.</p>
     <textarea id="set-vocabulary" rows="4" spellcheck="false" placeholder="Kubernetes&#10;bob johnson auto = Bob Johnson Auto"></textarea>
 
+    </div>
     <h3>Google Drive sync</h3>
     <p class="muted small">Keeps your notes the same on your computers and phones through your own Google Drive. Needs a one-time setup in Google Cloud; the README has the steps. The app can only see the files it creates in Drive. Audio recordings are not synced.</p>
     <label class="row"><span>Client ID</span><input id="set-g-client" type="text" class="text" placeholder="…apps.googleusercontent.com" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
@@ -159,6 +167,7 @@
     </div>
     <div class="row"><span id="drive-status" class="muted small"></span><span class="key-row"><button id="btn-drive-signin" class="btn small-btn">Sign in with Google</button><button id="btn-drive-sync" class="btn small-btn" hidden>Sync now</button><button id="btn-drive-signout" class="link danger" hidden>Sign out</button></span></div>
 
+    <div class="desktop-only">
     <h3>Outlook calendar</h3>
     <p class="muted small">Names each recording after the meeting on your calendar and lists who was invited. Needs a one-time app registration in Microsoft Entra; the README has the steps.</p>
     <label class="row"><span>Application (client) ID</span><input id="set-ms-client" type="text" class="text" placeholder="00000000-0000-0000-0000-000000000000" spellcheck="false" autocomplete="off"></label>
@@ -193,6 +202,7 @@
 
     <h3>Updates</h3>
     <label class="row check"><input type="checkbox" id="set-auto-update"><span id="set-auto-update-label">Check for new versions</span></label>
+    </div>
     <div class="muted small" id="about"></div>
   </div>
 </dialog>

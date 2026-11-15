@@ -226,3 +226,5 @@ dialog[open] { display: flex; flex-direction: column; }
 #transcript > header > * { white-space: nowrap; flex-shrink: 0; }
 #transcript > header > .spacer { flex-shrink: 1; }
 #transcript > header > #player { flex: 0 1 230px; min-width: 110px; }
+
+.mobile-only { display: none !important; }

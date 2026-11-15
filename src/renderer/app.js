@@ -1,8 +1,16 @@
 import { Recorder } from './recorder.js';
 import { noteToMarkdown, transcriptToText, formatTime, summaryToDelta, speakerName } from './delta-md.js';
 
+// On phones the back end starts asynchronously; the desktop provides it at once.
+await (window.apiReady || Promise.resolve());
 const api = window.api;
 const $ = (id) => document.getElementById(id);
+
+// The phone layout shows one pane at a time: 'menu', 'list' or 'editor'.
+const isMobile = document.body.classList.contains('mobile');
+function setPane(name) {
+  if (isMobile) document.body.dataset.pane = name;
+}
 
 const state = {
   filter: 'all',
@@ -222,7 +230,18 @@ async function setFilter(filter) {
   }
   await refreshList();
   if (state.note && !state.notes.some((n) => n.id === state.note.id)) showNote(null);
+  const active = document.querySelector('#filters button.active, #folders button.active .fname, #tags button.active');
+  $('pane-title').textContent = active ? active.textContent : 'Notes';
+  setPane('list');
 }
+
+$('btn-menu').addEventListener('click', () => setPane('menu'));
+$('btn-close-menu').addEventListener('click', () => setPane('list'));
+$('btn-back').addEventListener('click', async () => {
+  await save();
+  setPane('list');
+});
+$('btn-new-m').addEventListener('click', () => newNote());
 
 $('filters').addEventListener('click', (e) => {
   const btn = e.target.closest('button');
@@ -443,7 +462,7 @@ $('folder-select').addEventListener('change', async (e) => {
 // --------------------------------------------------------------- note view
 
 async function openNote(id, { focus = false } = {}) {
-  if (state.note && state.note.id === id) return;
+  if (state.note && state.note.id === id) return setPane('editor');
   await save();
   const note = await api.notes.get(id);
   showNote(note);
@@ -455,6 +474,8 @@ function showNote(note) {
   state.dirty = false;
   $('empty-state').hidden = !!note;
   $('note-view').hidden = !note;
+  if (note) setPane('editor');
+  else if (document.body.dataset.pane === 'editor') setPane('list');
   for (const li of $('note-list').children) li.classList.toggle('active', !!note && li.dataset.id === note.id);
   if (!note) return;
   state.loading = true;
@@ -1096,6 +1117,7 @@ function syncKeyUi() {
 }
 
 async function fillMicList() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
   const sel = $('set-mic');
   const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
   sel.length = 1;
@@ -1136,7 +1158,7 @@ async function openSettings(hint) {
   $('set-g-secret').placeholder = state.settings.hasGoogleSecret ? 'Saved' : '';
   renderDrive(await api.drive.status());
   $('set-api-key').value = '';
-  $('about').textContent = `Note App ${state.settings.version}. Notes are stored on this computer.`;
+  $('about').textContent = `Note App ${state.settings.version}. Notes are stored on this ${isMobile ? 'device' : 'computer'}.`;
   syncLanguageRow();
   syncKeyUi();
   await Promise.all([renderModels(), fillMicList()]);
@@ -1341,5 +1363,6 @@ window.addEventListener('blur', save);
   await Promise.all([refreshFolders(), refreshTags()]);
   await refreshList();
   renderDrive(await api.drive.status());
-  if (state.notes.length) await openNote(state.notes[0].id);
+  setPane('list');
+  if (state.notes.length && !isMobile) await openNote(state.notes[0].id);
 })();

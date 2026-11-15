@@ -1,0 +1,8 @@
+{
+  "appId": "com.noteapp.mobile",
+  "appName": "Note App",
+  "webDir": "www",
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}
