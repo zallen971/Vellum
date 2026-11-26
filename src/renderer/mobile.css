@@ -64,3 +64,63 @@ body.mobile .row input.text { width: 100%; max-width: 100%; font-size: 16px; pad
 body.mobile .btn.small-btn { padding: 9px 14px; font-size: 15px; }
 body.mobile #drive-user-code { font-size: 28px; }
 body.mobile #toasts { bottom: calc(18px + env(safe-area-inset-bottom)); width: calc(100vw - 32px); }
+
+/* ------------------------------------------------------------------
+   Wider screens: an unfolded foldable (such as the iPhone Duo's inner
+   display), an Android foldable, or a tablet. The layout follows the
+   width of the window, so folding or unfolding, rotating, or resizing
+   the app next to another one simply rearranges the panes; nothing
+   reloads and the open note stays open.
+     under 600px   one pane at a time (above)
+     600-1023px    note list + note side by side, menu slides over
+     1024px +      menu, list and note, like the desktop app
+   ------------------------------------------------------------------ */
+#scrim { display: none; }
+
+@media (min-width: 600px) {
+  body.mobile #app {
+    display: grid;
+    grid-template-columns: clamp(280px, 38vw, 400px) minmax(0, 1fr);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+  body.mobile #list-pane, body.mobile #editor-pane { display: flex; padding-left: 0; padding-right: 0; }
+  body.mobile #list-pane { border-right: 1px solid var(--border); }
+  body.mobile #editor-topbar { display: none !important; }
+  body.mobile #sidebar {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 30;
+    width: min(320px, 85vw);
+    box-shadow: 0 0 40px rgba(0, 0, 0, .25);
+  }
+  body.mobile[data-pane=menu] #sidebar { display: flex; }
+  body.mobile[data-pane=menu] #scrim { display: block; position: fixed; inset: 0; z-index: 29; background: rgba(0, 0, 0, .3); }
+  body.mobile #transcript { max-height: 40%; }
+}
+
+/* When the system reports the fold position, put the split exactly on it,
+   so neither the list nor the note runs across the crease. Browsers that do
+   not report it ignore this block. */
+@media (min-width: 600px) and (max-width: 1023px) and (horizontal-viewport-segments: 2) {
+  body.mobile #app {
+    padding-left: 0;
+    padding-right: 0;
+    grid-template-columns: env(viewport-segment-width 0 0) minmax(0, 1fr);
+    column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
+  }
+  body.mobile #list-pane { border-right: none; }
+}
+
+@media (min-width: 1024px) {
+  body.mobile #app { grid-template-columns: 240px clamp(280px, 30vw, 360px) minmax(0, 1fr); }
+  body.mobile #sidebar {
+    display: flex; position: static; width: auto; box-shadow: none;
+    border-right: 1px solid var(--border);
+    padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
+  }
+  body.mobile[data-pane=menu] #scrim { display: none; }
+  body.mobile .topbar.mobile-only, body.mobile #btn-close-menu { display: none !important; }
+  body.mobile #btn-new { display: block !important; }
+  body.mobile .search-row { padding-top: calc(12px + env(safe-area-inset-top)); }
+  body.mobile #note-header { padding-top: calc(14px + env(safe-area-inset-top)); }
+  body.mobile #editor-pane { padding-top: 0; }
+}

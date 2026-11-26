@@ -1,6 +1,6 @@
 {
   "name": "note-app",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Notes app with on-device meeting transcription for Zoom and Teams",
   "main": "src/main/main.js",
   "scripts": {

@@ -1,6 +1,6 @@
 {
   "name": "note-app-mobile",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Note App for iOS and Android",
   "scripts": {

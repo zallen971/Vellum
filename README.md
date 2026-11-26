@@ -117,8 +117,26 @@ notes.
 
 ### iPhone
 
-Apple only allows installing an app you built and signed yourself, so this
-needs a Mac with Xcode and your Apple ID:
+Each release includes `Note-App-<version>-iOS-unsigned.ipa`. iPhones only run
+apps signed for that phone, so the file is signed with your own Apple ID as
+it is installed:
+
+1. On a Mac or Windows PC, install [Sideloadly](https://sideloadly.io) or
+   [AltStore](https://altstore.io).
+2. Download the `.ipa` from the
+   [Releases page](https://github.com/zallen971/Note-App/releases/latest),
+   connect the iPhone with a cable, and open the `.ipa` in that tool. Sign in
+   with your Apple ID when asked.
+3. On the iPhone: **Settings → Privacy & Security → Developer Mode** → on
+   (the phone restarts), then **Settings → General → VPN & Device
+   Management** → trust your Apple ID.
+
+With a free Apple ID the installed app stops opening after 7 days and has to
+be installed again; AltStore can renew it automatically over Wi-Fi. A paid
+Apple Developer membership extends that to a year and allows TestFlight.
+Installing a newer `.ipa` the same way keeps your notes.
+
+Alternatively, build and install from a Mac with Xcode:
 
 ```bash
 cd mobile
@@ -127,9 +145,24 @@ npm run ios        # builds the app and opens the project in Xcode
 ```
 
 In Xcode select the **App** target → **Signing & Capabilities**, choose your
-team (your Apple ID), connect the iPhone and press **Run**. With a free Apple
-ID the app stops opening after 7 days and has to be run from Xcode again; a
-paid Apple Developer membership extends that to a year and allows TestFlight.
+team (your Apple ID), connect the iPhone and press **Run**.
+
+### Foldables and tablets
+
+The phone apps arrange themselves by the width of the screen, so they adapt
+to the iPhone Duo and Android foldables, to iPads and Android tablets, and to
+being placed next to another app:
+
+| Screen | Layout |
+| --- | --- |
+| Folded / ordinary phone | One screen at a time: list, then note |
+| Unfolded | Note list and note side by side; the menu slides over |
+| Wide (tablet, large window) | Menu, list and note, like the desktop app |
+
+Folding, unfolding or rotating rearranges the screen in place: the note you
+are typing in stays open, and folding shows the note you were reading. Where
+the system reports the position of the fold, the split between list and note
+is placed on it.
 
 ### Working on the phone apps
 

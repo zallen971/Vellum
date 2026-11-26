@@ -143,7 +143,7 @@ jobs:
           files: mobile/*.apk
 
   ios:
-    name: iOS (compile check)
+    name: iOS
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -157,13 +157,44 @@ jobs:
       - run: npm ci
         working-directory: mobile
 
-      # Installing on an iPhone needs your own Apple signing identity, so this
-      # only proves the project builds; see the README for installing it.
-      - name: Build for the iOS simulator
+      # Produces an unsigned app (.ipa). iPhones only run signed apps, so it is
+      # signed on install with your own Apple ID by Sideloadly or AltStore (see
+      # the README). Signing here would need an Apple Developer account.
+      - name: Build the iOS app
         working-directory: mobile
         run: |
+          VERSION=$(node -p "require('./package.json').version")
           node build.js
           npx cap sync ios
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build | tail -25
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -archivePath build/App.xcarchive \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive | tail -25
+          mkdir -p ipa/Payload
+          cp -R build/App.xcarchive/Products/Applications/App.app ipa/Payload/
+          (cd ipa && zip -qry "../Note-App-$VERSION-iOS-unsigned.ipa" Payload)
+          ls -la *.ipa
+
+      - name: Check the app bundle
+        working-directory: mobile
+        run: |
+          APP=ipa/Payload/App.app
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily' "$APP/Info.plist"
+          test -f "$APP/public/index.html"
+          test -f "$APP/public/api.js"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Note-App-iOS
+          path: mobile/*.ipa
+          if-no-files-found: error
+
+      - name: Attach the iOS app to the release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: Note App ${{ inputs.release || github.ref_name }}
+          files: mobile/*.ipa

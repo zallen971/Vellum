@@ -48,7 +48,7 @@
 
   <main id="editor-pane">
     <div class="drag-strip"></div>
-    <div class="topbar mobile-only"><button id="btn-back" class="link">‹ Notes</button></div>
+    <div class="topbar mobile-only" id="editor-topbar"><button id="btn-back" class="link">‹ Notes</button></div>
     <div id="banner" hidden>
       <span id="banner-text"></span>
       <span class="banner-actions">
@@ -207,6 +207,7 @@
   </div>
 </dialog>
 
+<div id="scrim"></div>
 <div id="toasts"></div>
 <script src="../../node_modules/quill/dist/quill.js"></script>
 <script type="module" src="app.js"></script>

@@ -6,11 +6,19 @@ await (window.apiReady || Promise.resolve());
 const api = window.api;
 const $ = (id) => document.getElementById(id);
 
-// The phone layout shows one pane at a time: 'menu', 'list' or 'editor'.
+// On a narrow phone screen one pane is shown at a time: 'menu', 'list' or
+// 'editor'. Wider screens (an unfolded foldable, a tablet) show several panes
+// side by side; mobile.css decides from the window width. The current pane is
+// remembered either way, so folding the device shows what was being worked on.
 const isMobile = document.body.classList.contains('mobile');
+const wide = window.matchMedia('(min-width: 600px)');
+let contentPane = 'list';
 function setPane(name) {
-  if (isMobile) document.body.dataset.pane = name;
+  if (!isMobile) return;
+  if (name !== 'menu') contentPane = name;
+  document.body.dataset.pane = name;
 }
+const closeMenu = () => setPane(contentPane);
 
 const state = {
   filter: 'all',
@@ -236,7 +244,17 @@ async function setFilter(filter) {
 }
 
 $('btn-menu').addEventListener('click', () => setPane('menu'));
-$('btn-close-menu').addEventListener('click', () => setPane('list'));
+$('btn-close-menu').addEventListener('click', closeMenu);
+$('scrim').addEventListener('click', closeMenu);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.body.dataset.pane === 'menu') closeMenu();
+});
+// Unfolding with nothing open: fill the note side with the most recent note.
+wide.addEventListener('change', () => {
+  if (wide.matches && !state.note && state.notes.length && document.body.dataset.pane !== 'menu') {
+    openNote(state.notes[0].id);
+  }
+});
 $('btn-back').addEventListener('click', async () => {
   await save();
   setPane('list');
@@ -1364,5 +1382,5 @@ window.addEventListener('blur', save);
   await refreshList();
   renderDrive(await api.drive.status());
   setPane('list');
-  if (state.notes.length && !isMobile) await openNote(state.notes[0].id);
+  if (state.notes.length && (!isMobile || wide.matches)) await openNote(state.notes[0].id);
 })();

@@ -123,6 +123,94 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await page.waitForSelector('#note-list li:has-text("Budget review")');
   assert.equal(await page.locator('#note-list li').count(), 2);
 
+  // ---- foldable: one device folded (outer screen) and unfolded (inner screen),
+  // resized in place the way the system resizes the app's window.
+  // Sizes in points from the iPhone Duo's published displays (5.4" 1398x2034
+  // and 7.6" 1878x2670 at 3x), plus a tablet-sized window.
+  const FOLDED = { width: 466, height: 678 };
+  const UNFOLDED = { width: 890, height: 626 };
+  const UNFOLDED_TURNED = { width: 626, height: 890 };
+  const TABLET = { width: 1180, height: 820 };
+  const fold = await browser.newContext({ viewport: FOLDED, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  const p2 = await fold.newPage();
+  p2.on('pageerror', (e) => errors.push(String(e)));
+  p2.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  p2.on('dialog', (d) => d.accept());
+  const shown = (sel) => p2.locator(sel).isVisible();
+  const panes = async () => [await shown('#sidebar'), await shown('#list-pane'), await shown('#editor-pane')];
+  const box = (sel) => p2.locator(sel).boundingBox();
+  const fshot = (name) => process.env.NOTEAPP_TEST_SHOTS && p2.screenshot({ path: path.join(process.env.NOTEAPP_TEST_SHOTS, name) });
+  await p2.goto(url);
+  await p2.waitForSelector('body[data-pane=list]');
+
+  // folded: one pane at a time
+  assert.deepEqual(await panes(), [false, true, false]);
+  await p2.click('#btn-new-m');
+  await p2.fill('#title', 'Second note');
+  await p2.click('#btn-back');
+  await p2.waitForSelector('#note-list li:has-text("Second note")');
+  await p2.click('#btn-new-m');
+  await p2.fill('#title', 'Folding test');
+  await p2.click('.ql-editor');
+  await p2.keyboard.type('Started while folded');
+  assert.deepEqual(await panes(), [false, false, true]);
+  await fshot('fold-1-folded.png');
+
+  // unfold while typing: list and note side by side, the same note still open
+  await p2.setViewportSize(UNFOLDED);
+  await p2.waitForFunction(() => document.querySelector('#list-pane').offsetWidth > 0);
+  assert.deepEqual(await panes(), [false, true, true]);
+  assert.equal(await p2.inputValue('#title'), 'Folding test');
+  assert.match(await p2.textContent('.ql-editor'), /Started while folded/);
+  assert.equal(await shown('#btn-back'), false, 'no back button when both are visible');
+  const list = await box('#list-pane');
+  const editor = await box('#editor-pane');
+  assert.ok(list.x + list.width <= editor.x + 1 && editor.width > list.width, 'list on the left, note gets the larger part');
+  assert.ok(editor.x + editor.width <= UNFOLDED.width + 1, 'nothing runs off the screen');
+  await p2.keyboard.type(' and finished unfolded');
+  await p2.waitForSelector('#note-list li.active:has-text("Folding test")');
+  await fshot('fold-2-unfolded.png');
+
+  // the menu slides over and closes by tapping outside it
+  await p2.click('#btn-menu');
+  assert.equal(await shown('#sidebar'), true);
+  await p2.mouse.click(UNFOLDED.width - 40, UNFOLDED.height / 2);
+  assert.equal(await shown('#sidebar'), false);
+  assert.deepEqual(await panes(), [false, true, true]);
+
+  // choosing another note on the unfolded screen keeps the list in view
+  await p2.click('#note-list li:has-text("Second note")');
+  await p2.waitForFunction(() => document.querySelector('#title').value === 'Second note');
+  assert.deepEqual(await panes(), [false, true, true]);
+
+  // rotated while unfolded: still two panes
+  await p2.setViewportSize(UNFOLDED_TURNED);
+  assert.deepEqual(await panes(), [false, true, true]);
+
+  // fold again: the note being read stays on screen
+  await p2.setViewportSize(FOLDED);
+  assert.deepEqual(await panes(), [false, false, true]);
+  assert.equal(await p2.inputValue('#title'), 'Second note');
+  await p2.click('#btn-back');
+  assert.deepEqual(await panes(), [false, true, false]);
+  assert.match(await p2.textContent('#note-list'), /and finished unfolded/);
+
+  // a wide window shows all three panes, like the desktop app
+  await p2.setViewportSize(TABLET);
+  await p2.waitForFunction(() => document.querySelector('#title').value !== '');
+  assert.deepEqual(await panes(), [true, true, true]);
+  assert.equal(await shown('#btn-new'), true);
+  assert.equal(await shown('#btn-record'), false, 'recording stays desktop-only');
+  await fshot('fold-3-tablet.png');
+
+  // no sideways scrolling at any size
+  for (const size of [FOLDED, UNFOLDED, UNFOLDED_TURNED, TABLET]) {
+    await p2.setViewportSize(size);
+    const over = await p2.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(over <= 1, `page wider than the screen at ${size.width}x${size.height}`);
+  }
+  await fold.close();
+
   assert.deepEqual(errors, []);
   await browser.close();
   site.close();
