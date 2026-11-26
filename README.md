@@ -136,16 +136,70 @@ be installed again; AltStore can renew it automatically over Wi-Fi. A paid
 Apple Developer membership extends that to a year and allows TestFlight.
 Installing a newer `.ipa` the same way keeps your notes.
 
-Alternatively, build and install from a Mac with Xcode:
+### iPhone, built and signed with Xcode
+
+If you have a Mac, building it yourself is the most direct route, and lets you
+run your own changes.
+
+You need: a Mac with a current Xcode (from the App Store), Node.js 22 or
+later, your Apple ID, and a cable for the iPhone.
+
+1. Get the code and open the project. Only the `mobile` folder needs its
+   packages installed:
+
+   ```bash
+   git clone https://github.com/zallen971/Note-App.git
+   cd Note-App/mobile
+   npm install
+   npm run ios
+   ```
+
+   `npm run ios` gives the app an ID unique to you (Apple will not reuse an
+   ID someone else registered), builds it, and opens it in Xcode.
+2. First time only: in Xcode open **Xcode → Settings → Accounts**, click
+   **+**, and sign in with your Apple ID.
+3. In the left column click **App** (blue icon), then the **App** target, then
+   **Signing & Capabilities**. Leave **Automatically manage signing** ticked
+   and choose your name **(Personal Team)** under **Team**.
+4. Connect the iPhone and unlock it. Tap **Trust** on the phone if asked. Pick
+   the iPhone in the device menu at the top of the Xcode window and press
+   **Run** (▶).
+5. First time only, on the iPhone: turn on **Settings → Privacy & Security →
+   Developer Mode** (the phone restarts), then open **Settings → General →
+   VPN & Device Management**, tap your Apple ID and **Trust**. Press **Run**
+   again.
+
+With a free Apple ID the app stops opening after 7 days; connect the phone
+and press **Run** again. Your notes stay, as long as you don't delete the app.
+A paid Apple Developer membership makes it last a year.
+
+**Updating** to a newer version:
 
 ```bash
+cd Note-App
+git pull
 cd mobile
 npm install
-npm run ios        # builds the app and opens the project in Xcode
+npm run ios
 ```
 
-In Xcode select the **App** target → **Signing & Capabilities**, choose your
-team (your Apple ID), connect the iPhone and press **Run**.
+then press **Run** in Xcode.
+
+Without opening Xcode, `npm run ios:run` builds and installs on a connected
+iPhone once the team is set (step 3, or
+`npm run ios:signing -- --team <Team ID>`).
+
+| Xcode says | What to do |
+| --- | --- |
+| Failed to register bundle identifier / not available | `npm run ios:signing -- --new`, then **Run** again |
+| Signing for "App" requires a development team | Choose your team (step 3) |
+| Developer Mode disabled | Step 5 on the iPhone |
+| Untrusted Developer (on the phone) | Settings → General → VPN & Device Management → Trust |
+| iPhone is busy / preparing | Leave it connected and unlocked for a minute, then try again |
+| Maximum number of apps for free development profiles | A free Apple ID can have 3 such apps on a phone at once; delete one you built earlier |
+
+Your app ID and team are saved in `mobile/ios/App/Signing.local.xcconfig`,
+which is not committed to git.
 
 ### Foldables and tablets
 
@@ -172,6 +226,8 @@ npm install
 npm run android    # builds and opens Android Studio
 npm run ios        # builds and opens Xcode (Mac only)
 ```
+
+The phone apps need only `npm install` inside `mobile/`.
 
 `mobile/build.js` assembles the app's web content from `src/renderer` and
 `src/shared`, so interface changes reach desktop and phones together.

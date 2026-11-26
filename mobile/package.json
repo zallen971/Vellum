@@ -8,16 +8,22 @@
     "build:dev": "node build.js --dev",
     "sync": "node build.js && cap sync",
     "android": "node build.js && cap sync android && cap open android",
-    "ios": "node build.js && cap sync ios && cap open ios"
+    "ios": "node scripts/ios-signing.js && node build.js && cap sync ios && cap open ios",
+    "ios:run": "node scripts/ios-signing.js && node build.js && cap sync ios && cap run ios",
+    "ios:signing": "node scripts/ios-signing.js"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
     "@capacitor/browser": "^8.0.0",
     "@capacitor/core": "^8.0.0",
-    "@capacitor/ios": "^8.0.0"
+    "@capacitor/ios": "^8.0.0",
+    "quill": "^2.0.3"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0",
     "esbuild": "^0.28.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

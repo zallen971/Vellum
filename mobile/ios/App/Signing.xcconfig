@@ -1,0 +1,11 @@
+// Signing settings for installing Note App on your own iPhone.
+//
+// `npm run ios` creates Signing.local.xcconfig next to this file with an app
+// ID that is unique to you (Apple refuses an app ID someone else already
+// registered). That file is not committed, so your Apple team stays private.
+// You can also choose your team in Xcode under Signing & Capabilities.
+PRODUCT_BUNDLE_IDENTIFIER = com.noteapp.mobile
+DEVELOPMENT_TEAM =
+CODE_SIGN_STYLE = Automatic
+
+#include? "Signing.local.xcconfig"

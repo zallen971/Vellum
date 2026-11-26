@@ -9,7 +9,9 @@ const dev = process.argv.includes('--dev');
 const root = path.join(__dirname, '..');
 const out = path.join(__dirname, 'www');
 const renderer = path.join(root, 'src', 'renderer');
-const quill = path.join(root, 'node_modules', 'quill', 'dist');
+// The editor comes from this folder's own dependencies, so building the phone
+// apps needs only `npm install` here, not the desktop app's dependencies.
+const quill = path.dirname(require.resolve('quill/dist/quill.js', { paths: [__dirname, root] }));
 const version = require(path.join(root, 'package.json')).version;
 
 fs.rmSync(out, { recursive: true, force: true });

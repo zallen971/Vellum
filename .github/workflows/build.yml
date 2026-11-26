@@ -145,6 +145,9 @@ jobs:
   ios:
     name: iOS
     runs-on: macos-latest
+    defaults:
+      run:
+        shell: bash   # stop on a failed command even inside a pipe
     steps:
       - uses: actions/checkout@v4
 
@@ -153,9 +156,32 @@ jobs:
           node-version: 22
           cache: npm
 
-      - run: npm ci --ignore-scripts
+      # Only mobile/ is installed, as on your Mac: the phone app must not need
+      # the desktop app's dependencies.
       - run: npm ci
         working-directory: mobile
+
+      # What happens on your Mac when you run `npm run ios` and press Run in
+      # Xcode, minus the signing itself (that needs your Apple ID).
+      - name: Check the Xcode project picks up your signing settings
+        working-directory: mobile
+        run: |
+          node scripts/ios-signing.js --team ABCDE12345 --bundle-id com.noteapp.citest
+          node build.js
+          npx cap sync ios
+          for c in Debug Release; do
+            settings=$(xcodebuild -project ios/App/App.xcodeproj -target App -configuration $c -showBuildSettings)
+            echo "$settings" | grep -E '^ *(PRODUCT_BUNDLE_IDENTIFIER|DEVELOPMENT_TEAM|CODE_SIGN_STYLE) = '
+            echo "$settings" | grep -qE '^ *PRODUCT_BUNDLE_IDENTIFIER = com\.noteapp\.citest$'
+            echo "$settings" | grep -qE '^ *DEVELOPMENT_TEAM = ABCDE12345$'
+          done
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO build | tail -5
+          id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/dd/Build/Products/Debug-iphonesimulator/App.app/Info.plist)
+          echo "Built app ID: $id"
+          test "$id" = com.noteapp.citest
+          rm ios/App/Signing.local.xcconfig
 
       # Produces an unsigned app (.ipa). iPhones only run signed apps, so it is
       # signed on install with your own Apple ID by Sideloadly or AltStore (see
