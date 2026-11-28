@@ -67,6 +67,16 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     };
   }, google.base);
   const page = await context.newPage();
+  const touch = await context.newCDPSession(page);
+  const swipe = async (x, y, dx, dy) => {
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (const progress of [0.25, 0.5, 1]) {
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchMove', touchPoints: [{ x: x + dx * progress, y: y + dy * progress }],
+      });
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -84,7 +94,9 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await page.fill('#title', 'Phone note');
   await page.click('.ql-editor');
   await page.keyboard.type('Typed on the phone');
-  await page.click('#btn-back');
+  const phoneEditor = await page.locator('.ql-editor').boundingBox();
+  await swipe(12, phoneEditor.y + 30, 110, 5);
+  await page.waitForSelector('body[data-pane=list]');
   await page.waitForSelector('#note-list li:has-text("Phone note")');
   assert.match(await page.textContent('#note-list li .s'), /Typed on the phone/);
 
@@ -100,7 +112,15 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await shot('mobile-signin.png');
   google.state.approved = true;
   await page.waitForSelector('#drive-status:has-text("Synced with Google Drive")', { timeout: 30000 });
-  await page.click('#settings button[value=close]');
+  const settingsDone = await page.locator('#settings button[value=close]').boundingBox();
+  const settingsTitle = await page.locator('#settings h2').boundingBox();
+  assert.ok(settingsDone.x < settingsTitle.x, 'Done sits on the left on iOS');
+  await swipe(100, 185, 110, 0);
+  await swipe(12, 185, 12, 110);
+  assert.equal(await visible('#settings'), true, 'only a horizontal swipe from the edge closes Settings');
+  await swipe(12, 185, 110, 5);
+  await page.waitForSelector('#settings', { state: 'hidden' });
+  assert.equal(await visible('#sidebar'), true, 'swiping out of Settings returns to the menu');
 
   // the desktop's meeting note, folder and tag arrived
   await page.waitForSelector('#folders button:has-text("Work")');
@@ -139,7 +159,8 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await page.click('[data-filter=all]');
   await page.click('#btn-menu');
   await page.click('#sync-status');
-  await page.click('#btn-close-menu');
+  await swipe(12, 185, 110, 5);
+  await page.waitForSelector('body[data-pane=list]');
   await page.waitForSelector('#note-list li:has-text("Phone note (renamed on desktop)")', { timeout: 30000 });
   await shot('mobile-list.png');
 
@@ -147,6 +168,19 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await page.reload();
   await page.waitForSelector('#note-list li:has-text("Budget review")');
   assert.equal(await page.locator('#note-list li').count(), 2);
+
+  // Settings and the overlaid menu can still be dismissed with the gesture
+  // when the iPhone is unfolded and the editor and list are both on screen.
+  await page.setViewportSize({ width: 758, height: 626 });
+  await page.click('#btn-menu');
+  await page.click('#btn-settings');
+  await page.waitForSelector('#settings[open]');
+  await swipe(12, 185, 110, 5);
+  await page.waitForSelector('#settings', { state: 'hidden' });
+  assert.equal(await visible('#sidebar'), true);
+  await swipe(12, 185, 110, 5);
+  await page.waitForSelector('#sidebar', { state: 'hidden' });
+  assert.equal(await visible('#editor-pane'), true);
 
   // ---- foldable: one device folded (outer screen) and unfolded (inner screen),
   // resized in place the way the system resizes the app's window.
