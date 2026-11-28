@@ -41,6 +41,31 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
   const browser = await chromium.launch();
   const context = await browser.newContext({ ...devices['iPhone 13'] });
+  // Model the iOS native bridge and reject direct WebView access to the mock
+  // service so this test fails if Google Drive falls back to patched fetch.
+  await context.addInitScript((googleBase) => {
+    const browserFetch = window.fetch.bind(window);
+    window.fetch = (url, options) => {
+      if (String(url).startsWith(`${googleBase}/`)) throw new Error('Use the native HTTP bridge');
+      return browserFetch(url, options);
+    };
+    window.Capacitor = {
+      getPlatform: () => 'ios',
+      Plugins: {
+        CapacitorHttp: {
+          async request({ url, method, headers, data }) {
+            const res = await browserFetch(url, { method, headers, body: data });
+            const type = res.headers.get('content-type');
+            return {
+              status: res.status,
+              headers: Object.fromEntries(res.headers),
+              data: res.status !== 204 && type?.includes('application/json') ? await res.json() : await res.text(),
+            };
+          },
+        },
+      },
+    };
+  }, google.base);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
