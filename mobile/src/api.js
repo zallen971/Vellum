@@ -4,6 +4,9 @@
 // database on the phone and Google Drive sync instead of files and Electron.
 const { NoteCore } = require('../../src/shared/note-core');
 const { SyncManager } = require('../../src/shared/sync-manager');
+const Anthropic = require('@anthropic-ai/sdk');
+const { createAI } = require('../../src/shared/ai');
+const { parseVocabulary } = require('../../src/main/vocab');
 
 const DB_NAME = 'note-app';
 
@@ -52,7 +55,14 @@ class PhoneStore extends NoteCore {
   }
 }
 
-const SETTING_DEFAULTS = { googleClientId: '', modelId: '', language: 'auto', summaryModel: '' };
+const SETTING_DEFAULTS = {
+  googleClientId: '',
+  modelId: '',
+  language: 'auto',
+  summaryModel: 'claude-opus-5-5',
+  autoSummarize: false,
+  vocabulary: '',
+};
 
 async function boot() {
   const db = await openDb();
@@ -73,21 +83,27 @@ async function boot() {
   ]);
   const settings = { ...SETTING_DEFAULTS, ...(savedSettings || {}) };
   // Kept in the app's private storage, which the phone's own encryption protects.
-  const secret = { googleSecret: '', googleToken: '', ...(secrets || {}) };
+  const secret = { googleSecret: '', googleToken: '', claudeKey: '', ...(secrets || {}) };
   const store = new PhoneStore(db, notes || [], folders, (err) => emit('storage-error', err));
 
   const cap = window.Capacitor;
   const platform = cap && cap.getPlatform ? cap.getPlatform() : 'web';
-  const test = window.NOTEAPP_DEV ? new URLSearchParams(location.search).get('google') : null;
+  const query = new URLSearchParams(location.search);
+  const test = window.NOTEAPP_DEV ? query.get('google') : null;
+  const testClaude = window.NOTEAPP_DEV ? query.get('anthropic') : null; // a stand-in API for tests
   const nativeHttp = platform === 'ios' ? cap.Plugins?.CapacitorHttp : null;
   // Patched fetch sends GETs through a WKWebView URL-scheme proxy. Use the
   // native HTTP plugin directly so reads and writes both go through URLSession.
-  const driveFetch = nativeHttp && (async (url, { method, headers, body }) => {
-    const { status, data, headers: responseHeaders } = await nativeHttp.request({ url, method, headers, data: body });
+  const nativeFetch = nativeHttp && (async (url, init = {}) => {
+    const { method = 'GET', body } = init;
+    // Callers pass headers as a plain object or a Headers instance.
+    const headers = Object.fromEntries(new Headers(init.headers || {}).entries());
+    const { status, data, headers: responseHeaders } = await nativeHttp.request({ url: String(url), method, headers, data: body });
     const noBody = [204, 205, 304].includes(status);
     const text = typeof data === 'string' ? data : JSON.stringify(data);
     return new Response(noBody ? null : text, { status, headers: responseHeaders });
   });
+  const driveFetch = nativeFetch;
 
   const sync = new SyncManager({
     getStore: () => store,
@@ -104,9 +120,29 @@ async function boot() {
     bases: test ? { authBase: test, apiBase: test } : {},
   });
 
+  // Claude, through the phone's own networking where the platform has it.
+  function claude() {
+    if (!secret.claudeKey) throw new Error('NO_KEY: Add a Claude API key in Settings to use AI features.');
+    const client = new Anthropic({
+      apiKey: secret.claudeKey,
+      dangerouslyAllowBrowser: true, // the key is the person's own, kept on their phone
+      ...(nativeFetch ? { fetch: nativeFetch } : {}),
+      ...(testClaude ? { baseURL: testClaude } : {}),
+      maxRetries: 1,
+    });
+    return createAI({ Anthropic, client, stream: false });
+  }
+  const aiContext = (note) => ({
+    transcript: note.transcript,
+    userNotes: note.text,
+    title: note.title,
+    attendees: (note.meeting && note.meeting.attendees) || [],
+    terms: parseVocabulary(settings.vocabulary).terms,
+  });
+
   const publicSettings = () => ({
     ...settings,
-    hasApiKey: false,
+    hasApiKey: !!secret.claudeKey,
     hasGoogleSecret: !!secret.googleSecret,
     platform,
     mobile: true,
@@ -193,12 +229,34 @@ async function boot() {
         await kvSet('settings', settings);
         return publicSettings();
       },
-      setApiKey: async () => false,
+      setApiKey: async (key) => {
+        secret.claudeKey = String(key || '').trim();
+        await kvSet('secrets', secret);
+        return !!secret.claudeKey;
+      },
     },
     models: { list: async () => [], install: unavailable, cancel: nothing, remove: unavailable, onProgress: never },
     rec: { start: unavailable, stop: nothing, state: async () => ({ active: false, noteId: null }), sendAudio: () => {}, onSegments: never, onError: never },
     meeting: { detect: async () => ({ zoomMeeting: false, zoomRunning: false, teamsRunning: false }), onDetected: never, onState: never },
-    ai: { summarize: unavailable, ask: unavailable, clearQuestions: changing((id) => store.update(id, { qa: [] }, { touch: false })) },
+    ai: {
+      summarize: async (id) => {
+        const note = store.get(id);
+        if (!note) throw new Error('Note not found');
+        if (!note.transcript || !note.transcript.length) throw new Error('This note has no transcript to summarize.');
+        return claude().summarize({ model: settings.summaryModel, ...aiContext(note) });
+      },
+      ask: changing(async (id, question) => {
+        const note = store.get(id);
+        if (!note) throw new Error('Note not found');
+        const q = String(question || '').trim().slice(0, 2000);
+        if (!q) throw new Error('Type a question first.');
+        const a = await claude().ask({ model: settings.summaryModel, question: q, history: (note.qa || []).slice(-10), ...aiContext(note) });
+        const qa = (note.qa || []).concat({ q, a, at: Date.now() });
+        store.update(id, { qa }, { touch: false });
+        return qa;
+      }),
+      clearQuestions: changing((id) => store.update(id, { qa: [] }, { touch: false })),
+    },
     app: { openExternal, openPrivacySettings: nothing, onMenu: never },
   };
 

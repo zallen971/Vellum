@@ -6,9 +6,6 @@ body.mobile #btn-record,
 body.mobile #btn-new,
 body.mobile #meeting-status,
 body.mobile #rec-bar,
-body.mobile #btn-export,
-body.mobile #btn-summarize,
-body.mobile #ask-tab,
 body.mobile #player,
 body.mobile #btn-delete-audio,
 body.mobile .drag-strip { display: none !important; }
@@ -129,3 +126,18 @@ body.mobile #toasts { bottom: calc(18px + env(safe-area-inset-bottom)); width: c
   body.mobile #note-header { padding-top: calc(14px + env(safe-area-inset-top)); }
   body.mobile #editor-pane { padding-top: 0; }
 }
+
+/* Scrollable panes only scroll up and down, so a sideways swipe from the left
+   edge always reaches the swipe-back gesture instead of starting a scroll. */
+body.mobile.ios .dialog-body,
+body.mobile.ios #note-list,
+body.mobile.ios #sidebar,
+body.mobile.ios #transcript-body,
+body.mobile.ios #ask-log { touch-action: pan-y; }
+
+/* The transcript bar and the question box fit a phone's width. */
+body.mobile #transcript > header { flex-wrap: wrap; row-gap: 4px; }
+body.mobile #transcript > header > .spacer { flex-basis: 0; }
+body.mobile #ask-form { align-items: center; }
+body.mobile #ask-input { min-width: 0; font-size: 16px; padding: 9px 10px; }
+body.mobile #ask-body { padding-left: 16px; padding-right: 16px; }

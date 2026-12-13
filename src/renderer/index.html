@@ -150,12 +150,12 @@
     </label>
     <p class="muted small" id="mac-method-note" hidden>Change this only if other participants are missing from transcripts. Takes effect after restarting Note App.</p>
     <p class="muted small">Tell participants the meeting is being transcribed. Recording rules vary by location and company policy.</p>
+    </div>
 
     <h3>Names and vocabulary</h3>
     <p class="muted small">One entry per line. A name on its own fixes its spelling and capitalisation; <code>heard = correct</code> replaces a phrase the transcript keeps getting wrong. Applies to new recordings and is given to the AI as correct spellings.</p>
     <textarea id="set-vocabulary" rows="4" spellcheck="false" placeholder="Kubernetes&#10;bob johnson auto = Bob Johnson Auto"></textarea>
 
-    </div>
     <h3>Google Drive sync</h3>
     <p class="muted small">Keeps your notes the same on your computers and phones through your own Google Drive. Needs a one-time setup in Google Cloud; the README has the steps. The app can only see the files it creates in Drive. Audio recordings are not synced.</p>
     <label class="row"><span>Client ID</span><input id="set-g-client" type="text" class="text" placeholder="…apps.googleusercontent.com" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
@@ -180,6 +180,7 @@
     <div class="row"><span id="data-dir" class="small path"></span></div>
     <div class="row"><span class="key-row"><button id="btn-data-choose" class="btn small-btn">Move notes…</button><button id="btn-data-reveal" class="link">Show folder</button><button id="btn-data-reset" class="link" hidden>Move back to default</button></span></div>
 
+    </div>
     <h3>AI summaries and questions</h3>
     <p class="muted small">Optional. With a Claude API key, “Summarize” and “Ask” send that note's transcript to Anthropic to produce summaries and answers. Nothing is sent unless you use them (or turn on automatic summaries below).</p>
     <div class="row">
@@ -200,6 +201,7 @@
     </label>
     <label class="row check"><input type="checkbox" id="set-auto-summarize"><span>Summarize automatically when a recording stops</span></label>
 
+    <div class="desktop-only">
     <h3>Updates</h3>
     <label class="row check"><input type="checkbox" id="set-auto-update"><span id="set-auto-update-label">Check for new versions</span></label>
     </div>

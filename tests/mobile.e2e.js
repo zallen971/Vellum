@@ -9,6 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { startMockGoogle } = require('./mock-google');
+const { startMockAnthropic } = require('./mock-anthropic');
 const { NoteStore } = require('../src/main/store');
 const { GoogleDrive } = require('../src/shared/gdrive');
 const { syncOnce, emptyState } = require('../src/shared/sync');
@@ -18,6 +19,10 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
 (async () => {
   const google = await startMockGoogle();
+  const claude = await startMockAnthropic({
+    summary: { title: 'Budget review', summary: 'The budget was approved.', key_points: ['Budget approved'], decisions: ['Approve the budget'], action_items: [{ task: 'Send the final figures', owner: 'Sam' }] },
+    answer: 'The budget was approved at 00:04.',
+  });
   const site = http.createServer((req, res) => {
     const file = path.join(WWW, new URL(req.url, 'http://x').pathname.replace(/^\/$/, '/index.html'));
     if (!file.startsWith(WWW) || !fs.existsSync(file)) return res.writeHead(404).end();
@@ -25,7 +30,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     res.end(fs.readFileSync(file));
   });
   await new Promise((r) => site.listen(0, '127.0.0.1', r));
-  const url = `http://127.0.0.1:${site.address().port}/?google=${encodeURIComponent(google.base)}`;
+  const url = `http://127.0.0.1:${site.address().port}/?google=${encodeURIComponent(google.base)}&anthropic=${encodeURIComponent(claude.base)}`;
 
   // The "desktop": a real note store syncing with the same Drive.
   const desk = {
@@ -135,6 +140,44 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   assert.match(await page.textContent('#transcript-body'), /Others\s*We approved the budget\./);
   assert.equal(await visible('#player'), false, 'audio stays on the computer');
   await shot('mobile-note.png');
+
+  // AI on the phone: no key yet sends you to Settings; with one, Summarize
+  // and Ask work through the same prompts as the desktop app.
+  await page.click('#btn-summarize');
+  await page.waitForSelector('#settings-hint:not([hidden])');
+  await page.fill('#set-api-key', 'sk-ant-test');
+  await page.click('#btn-save-key');
+  await page.waitForSelector('#key-status:has-text("A key is saved")');
+  await page.click('#settings button[value=close]');
+  await page.evaluate(() => {
+    window.__toasts = [];
+    new MutationObserver((m) => m.forEach((r) => r.addedNodes.forEach((n) => window.__toasts.push(n.textContent)))).observe(document.getElementById('toasts'), { childList: true });
+  });
+  await page.click('#btn-summarize');
+  await page
+    .waitForFunction(() => document.querySelector('.ql-editor h2')?.textContent === 'Summary', null, { timeout: 30000 })
+    .catch(async (err) => {
+      throw new Error(`No summary. Messages shown: ${JSON.stringify(await page.evaluate(() => window.__toasts))}; requests: ${claude.requests.length}; ${err.message}`);
+    });
+  assert.match(await page.textContent('.ql-editor'), /The budget was approved\./);
+  assert.match(await page.textContent('.ql-editor'), /Sam: Send the final figures/);
+  assert.match(await page.textContent('.ql-editor'), /Summary from the desktop/, 'the earlier text is kept below the summary');
+  const sent = claude.requests[0];
+  assert.ok([sent.headers['x-api-key'], sent.headers.authorization].some((h) => h && h.endsWith('sk-ant-test')), 'the saved key is sent');
+  assert.equal(sent.body.model, 'claude-opus-5-5');
+  assert.match(JSON.stringify(sent.body.messages), /We approved the budget\./, 'the transcript is sent');
+  assert.match(JSON.stringify(sent.body.messages), /Others: We approved the budget/, 'with speaker labels');
+  await page.click('#ask-tab');
+  await page.fill('#ask-input', 'Was the budget approved?');
+  await page.click('#ask-send');
+  await page.waitForSelector('#ask-log .a:has-text("The budget was approved at 00:04.")', { timeout: 30000 });
+  assert.match(JSON.stringify(claude.requests[1].body.messages), /Was the budget approved\?/);
+  await shot('mobile-ask.png');
+  for (const sel of ['#btn-copy-transcript', '#ask-clear', '#ask-send', '#btn-summarize']) {
+    const b = await page.locator(sel).boundingBox();
+    assert.ok(b && b.x >= 0 && b.x + b.width <= page.viewportSize().width + 1, `${sel} fits on the screen`);
+  }
+  await page.click('#transcript-toggle');
 
   // edit it on the phone -> reaches the desktop; the phone's own note too
   await page.click('.ql-editor');
@@ -274,6 +317,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await browser.close();
   site.close();
   google.close();
+  claude.close();
   console.log('MOBILE E2E OK');
 })().catch((err) => {
   console.error(err);

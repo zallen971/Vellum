@@ -276,7 +276,12 @@ if (isMobile && window.Capacitor?.getPlatform() === 'ios') {
   let swipe;
   document.addEventListener('touchstart', (e) => {
     swipe = null;
-    if (e.touches.length !== 1 || e.target.closest('input, textarea, select, .ql-toolbar')) return;
+    if (e.touches.length !== 1) return;
+    // Leave alone the field being typed in (moving the cursor), lists that
+    // open, and the editor's sideways-scrolling toolbar. A swipe from the edge
+    // over any other field still goes back, as iOS's own back gesture does.
+    const field = e.target.closest('input, textarea, select, .ql-toolbar');
+    if (field && (field === document.activeElement || field.matches('select, .ql-toolbar'))) return;
     const { clientX, clientY } = e.touches[0];
     const action = backAction();
     if (action && clientX <= 28) swipe = { x: clientX, y: clientY, action };

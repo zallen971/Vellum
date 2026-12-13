@@ -32,7 +32,7 @@ esbuild.buildSync({
   outfile: path.join(out, 'api.js'),
 });
 
-const connect = `https://oauth2.googleapis.com https://www.googleapis.com${dev ? ' http://127.0.0.1:* http://localhost:*' : ''}`;
+const connect = `https://oauth2.googleapis.com https://www.googleapis.com https://api.anthropic.com${dev ? ' http://127.0.0.1:* http://localhost:*' : ''}`;
 let html = fs.readFileSync(path.join(renderer, 'index.html'), 'utf8');
 const swap = (from, to) => {
   if (!html.includes(from)) throw new Error(`build: expected to find ${from}`);
