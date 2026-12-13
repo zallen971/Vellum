@@ -84,6 +84,18 @@ export function noteToMarkdown(note) {
   return md;
 }
 
+/** The note as plain text: title, details, body, transcript. */
+export function noteToText(note, bodyText) {
+  const parts = [note.title || 'Untitled'];
+  if (note.meeting && note.meeting.startedAt) {
+    parts.push(`${note.meeting.source || 'Meeting'} · ${new Date(note.meeting.startedAt).toLocaleString()}`);
+  }
+  if (note.tags && note.tags.length) parts.push(note.tags.map((t) => `#${t}`).join(' '));
+  if (bodyText && bodyText.trim()) parts.push(bodyText.trim());
+  if (note.transcript && note.transcript.length) parts.push(`Transcript\n\n${transcriptToText(note.transcript)}`);
+  return `${parts.join('\n\n')}\n`;
+}
+
 /** Builds editor content for an AI summary. */
 export function summaryToDelta(s) {
   const ops = [];

@@ -1,5 +1,5 @@
 import { Recorder } from './recorder.js';
-import { noteToMarkdown, transcriptToText, formatTime, summaryToDelta, speakerName } from './delta-md.js';
+import { noteToMarkdown, noteToText, transcriptToText, formatTime, summaryToDelta, speakerName } from './delta-md.js';
 
 // On phones the back end starts asynchronously; the desktop provides it at once.
 await (window.apiReady || Promise.resolve());
@@ -857,7 +857,16 @@ async function exportNote() {
   await save();
   const note = await api.notes.get(state.note.id);
   try {
-    const content = { markdown: noteToMarkdown(note), html: quill.getSemanticHTML() };
+    const content = { markdown: noteToMarkdown(note), html: quill.getSemanticHTML(), text: noteToText(note, quill.getText()) };
+    if (api.notes.shareFile) {
+      // Phones: choose a format, then the system share sheet takes over.
+      const menu = $('export-menu');
+      menu.returnValue = '';
+      menu.showModal();
+      const format = await new Promise((resolve) => menu.addEventListener('close', () => resolve(menu.returnValue), { once: true }));
+      if (format) await api.notes.shareFile(note.id, format, content);
+      return;
+    }
     if (await api.notes.exportFile(note.id, content)) toast('Note exported');
   } catch (err) {
     toast(`Export failed: ${errorText(err)}`, { error: true });

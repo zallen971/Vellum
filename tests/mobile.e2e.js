@@ -68,6 +68,23 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
             };
           },
         },
+        // Stand-ins for the phone's file and share-sheet plugins: they keep
+        // what the app hands them so the test can check it.
+        Filesystem: {
+          async writeFile({ path, data, directory }) {
+            (window.__files = window.__files || {})[`${directory}/${path}`] = data;
+            return { uri: `file:///${directory}/${path}` };
+          },
+          async getUri({ path, directory }) {
+            return { uri: `file:///${directory}/${path}` };
+          },
+        },
+        Share: {
+          async share(options) {
+            (window.__shared = window.__shared || []).push(options);
+            return {};
+          },
+        },
       },
     };
   }, google.base);
@@ -178,6 +195,37 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     assert.ok(b && b.x >= 0 && b.x + b.width <= page.viewportSize().width + 1, `${sel} fits on the screen`);
   }
   await page.click('#transcript-toggle');
+
+  // Share: the phone offers Word, Markdown and plain text (in a browser the
+  // file is downloaded; on a phone it goes to the share sheet).
+  const shareAs = async (format) => {
+    const before = await page.evaluate(() => (window.__shared || []).length);
+    await page.click('#btn-export');
+    await page.waitForSelector('#export-menu[open]');
+    await page.click(`#export-menu button[value=${format}]`);
+    await page.waitForFunction((n) => (window.__shared || []).length > n, before);
+    const { shared, files } = await page.evaluate(() => ({ shared: window.__shared[window.__shared.length - 1], files: window.__files }));
+    const uri = shared.files[0];
+    const key = decodeURI(uri.replace('file:///', ''));
+    assert.ok(key.startsWith('CACHE/'), 'written to the app cache, which the share sheet can read');
+    return { name: key.slice('CACHE/'.length), data: Buffer.from(files[key], 'base64') };
+  };
+  const word = await shareAs('docx');
+  assert.equal(word.name, 'Budget review.docx');
+  const wordFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'noteapp-docx-')), 'note.docx');
+  fs.writeFileSync(wordFile, word.data);
+  const docXml = require('child_process').execFileSync('unzip', ['-p', wordFile, 'word/document.xml']).toString('utf8');
+  for (const text of ['Budget review', 'The budget was approved.', 'Transcript', 'We approved the budget.']) {
+    assert.ok(docXml.includes(text), `Word file contains "${text}"`);
+  }
+  const md = await shareAs('md');
+  assert.equal(md.name, 'Budget review.md');
+  assert.match(md.data.toString('utf8'), /^# Budget review\n[\s\S]*## Summary[\s\S]*## Transcript\n\n\[00:04\] Others: We approved the budget\./);
+  const txt = await shareAs('txt');
+  assert.match(txt.data.toString('utf8'), /^Budget review\n\nTeams meeting[\s\S]*Transcript\n\n\[00:04\] Others: We approved the budget\./);
+  await page.click('#btn-export');
+  await page.click('#export-menu button[value=""]');
+  assert.equal(await visible('#export-menu'), false, 'Cancel closes the menu');
 
   // edit it on the phone -> reaches the desktop; the phone's own note too
   await page.click('.ql-editor');

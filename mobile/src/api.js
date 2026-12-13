@@ -7,6 +7,27 @@ const { SyncManager } = require('../../src/shared/sync-manager');
 const Anthropic = require('@anthropic-ai/sdk');
 const { createAI } = require('../../src/shared/ai');
 const { parseVocabulary } = require('../../src/main/vocab');
+const { toDocx } = require('../../src/shared/doc-export');
+
+const FORMATS = {
+  docx: { ext: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+  md: { ext: 'md', mime: 'text/markdown' },
+  txt: { ext: 'txt', mime: 'text/plain' },
+};
+
+function utf8Base64(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+async function imageSize(url) {
+  const img = new Image();
+  img.src = url;
+  await img.decode().catch(() => {});
+  return img.naturalWidth ? { width: img.naturalWidth, height: img.naturalHeight } : null;
+}
 
 const DB_NAME = 'note-app';
 
@@ -188,6 +209,41 @@ async function boot() {
       remove: changing((id) => store.remove(id)),
       emptyTrash: changing(() => store.emptyTrash()),
       exportFile: unavailable,
+      /** Hands the note to the phone's share sheet as a Word, Markdown or text file. */
+      shareFile: async (id, format, content = {}) => {
+        const note = store.get(id);
+        const kind = FORMATS[format];
+        if (!note || !kind) throw new Error('Nothing to share');
+        const base = (note.title || 'Untitled').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Untitled';
+        const name = `${base}.${kind.ext}`;
+        const data =
+          format === 'docx'
+            ? await toDocx(note, imageSize, { output: 'base64' })
+            : utf8Base64(String(format === 'md' ? content.markdown : content.text));
+        if (platform === 'web') {
+          // In a browser (used by the tests) the file is downloaded instead.
+          const a = document.createElement('a');
+          a.href = `data:${kind.mime};base64,${data}`;
+          a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          return true;
+        }
+        // The native plugins are reached through the bridge directly, like
+        // CapacitorHttp above, so the app does not load a second copy of
+        // Capacitor's JavaScript (which would re-detect the platform).
+        const { Filesystem, Share } = cap.Plugins;
+        await Filesystem.writeFile({ path: name, data, directory: 'CACHE' });
+        const { uri } = await Filesystem.getUri({ path: name, directory: 'CACHE' });
+        try {
+          await Share.share({ title: note.title || 'Note', files: [uri] });
+          return true;
+        } catch (err) {
+          if (/cancel/i.test(String((err && err.message) || err))) return false; // closed the share sheet
+          throw err;
+        }
+      },
       deleteAudio: nothing,
     },
     folders: {
