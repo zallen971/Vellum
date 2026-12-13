@@ -32,9 +32,14 @@ const { SyncManager } = require('../shared/sync-manager');
 const meetingDetect = require('./meeting-detect');
 
 const RELEASES = { owner: 'zallen971', repo: 'Note-App' };
+// Must equal "appId" in package.json: the installer gives the Start menu and
+// taskbar shortcuts this ID, and Windows only shows the shortcut's icon (and
+// groups the window with a pinned shortcut) when the running app uses it too.
+const WINDOWS_APP_ID = 'com.noteapp.desktop';
 const GLOBAL_SHORTCUT = 'CommandOrControl+Alt+R';
 
 if (process.env.NOTEAPP_USER_DATA) app.setPath('userData', process.env.NOTEAPP_USER_DATA);
+if (process.platform === 'win32') app.setAppUserModelId(WINDOWS_APP_ID);
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -758,6 +763,11 @@ function createWindow() {
     show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#17181b' : '#ffffff',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    // macOS takes the icon from the app bundle; Windows and Linux get it here
+    // as well as from the program file, so the taskbar always has one.
+    ...(process.platform === 'darwin'
+      ? {}
+      : { icon: path.join(__dirname, '..', 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png') }),
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.js'),
       contextIsolation: true,

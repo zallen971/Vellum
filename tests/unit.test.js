@@ -519,3 +519,29 @@ test('Google Drive sync between two devices', async () => {
     google.close();
   }
 });
+
+test('Windows icon and app ID are set up for the taskbar', () => {
+  const root = path.join(__dirname, '..');
+  const pkg = require(path.join(root, 'package.json'));
+  const main = fs.readFileSync(path.join(root, 'src', 'main', 'main.js'), 'utf8');
+  const id = /const WINDOWS_APP_ID = '([^']+)'/.exec(main);
+  assert.ok(id, 'main.js declares the Windows app ID');
+  assert.equal(id[1], pkg.build.appId, 'app ID matches the one the installer gives the shortcuts');
+  assert.match(main, /app\.setAppUserModelId\(WINDOWS_APP_ID\)/);
+
+  // build/icon.ico (used for the program file and installer) and the copy the
+  // window uses: every size the taskbar asks for, as plain bitmaps.
+  for (const file of ['build/icon.ico', 'src/assets/icon.ico']) {
+    const ico = fs.readFileSync(path.join(root, file));
+    assert.equal(ico.readUInt16LE(2), 1, `${file} is an icon file`);
+    const sizes = [];
+    for (let i = 0; i < ico.readUInt16LE(4); i++) {
+      const e = 6 + i * 16;
+      const offset = ico.readUInt32LE(e + 12);
+      sizes.push(ico[e] || 256);
+      assert.notEqual(ico.subarray(offset, offset + 4).toString('latin1'), '\x89PNG', `${file}: ${ico[e] || 256}px frame is a bitmap`);
+    }
+    for (const want of [16, 24, 32, 48, 256]) assert.ok(sizes.includes(want), `${file} has a ${want}px icon`);
+  }
+  assert.ok(fs.statSync(path.join(root, 'src', 'assets', 'icon.png')).size > 1000);
+});
