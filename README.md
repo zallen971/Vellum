@@ -63,7 +63,7 @@ keeps everything:
 ## Install
 
 Download the latest installer from the
-[Releases page](https://github.com/zallen971/Note-App/releases/latest):
+[Releases page](https://github.com/zallen971/Vellum/releases/latest):
 
 | Computer | File to download |
 | --- | --- |
@@ -147,7 +147,7 @@ it is kept on the phone.
 ### Android
 
 Download `Vellum-<version>.apk` from the
-[Releases page](https://github.com/zallen971/Note-App/releases/latest) on the
+[Releases page](https://github.com/zallen971/Vellum/releases/latest) on the
 phone and open it. Android asks once to allow installing apps from your
 browser or file manager. Later versions install over the top and keep your
 notes.
@@ -162,7 +162,7 @@ below.
 1. On a Mac or Windows PC, install [Sideloadly](https://sideloadly.io) or
    [AltStore](https://altstore.io).
 2. Download the `.ipa` from the
-   [Releases page](https://github.com/zallen971/Note-App/releases/latest),
+   [Releases page](https://github.com/zallen971/Vellum/releases/latest),
    connect the iPhone with a cable, and open the `.ipa` in that tool. Sign in
    with your Apple ID when asked.
 3. On the iPhone: **Settings → Privacy & Security → Developer Mode** → on
@@ -188,8 +188,8 @@ Settings → Locations → Command Line Tools**.
    packages installed:
 
    ```bash
-   git clone https://github.com/zallen971/Note-App.git
-   cd Note-App/mobile
+   git clone https://github.com/zallen971/Vellum.git
+   cd Vellum/mobile
    npm ci
    npm run ios
    ```
@@ -217,7 +217,7 @@ A paid Apple Developer membership makes it last a year.
 **Updating** to a newer version:
 
 ```bash
-cd Note-App
+cd Vellum
 git pull
 cd mobile
 npm ci

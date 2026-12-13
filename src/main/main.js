@@ -31,7 +31,7 @@ const { hasNotes, migrate, adoptLegacyFolder } = require('./data-dir');
 const { SyncManager } = require('../shared/sync-manager');
 const meetingDetect = require('./meeting-detect');
 
-const RELEASES = { owner: 'zallen971', repo: 'Note-App' };
+const RELEASES = { owner: 'zallen971', repo: 'Vellum' };
 // Must equal "appId" in package.json: the installer gives the Start menu and
 // taskbar shortcuts this ID, and Windows only shows the shortcut's icon (and
 // groups the window with a pinned shortcut) when the running app uses it too.

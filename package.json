@@ -13,14 +13,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zallen971/Note-App.git"
+    "url": "git+https://github.com/zallen971/Vellum.git"
   },
   "author": "Vellum",
   "license": "UNLICENSED",
   "bugs": {
-    "url": "https://github.com/zallen971/Note-App/issues"
+    "url": "https://github.com/zallen971/Vellum/issues"
   },
-  "homepage": "https://github.com/zallen971/Note-App#readme",
+  "homepage": "https://github.com/zallen971/Vellum#readme",
   "devDependencies": {
     "electron": "^45.3.2",
     "electron-builder": "^26.18.0",
@@ -93,7 +93,7 @@
       {
         "provider": "github",
         "owner": "zallen971",
-        "repo": "Note-App"
+        "repo": "Vellum"
       }
     ]
   }
