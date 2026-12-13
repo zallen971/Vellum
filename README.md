@@ -98,20 +98,35 @@ and install new versions by hand.
 
 ## Phone apps
 
-The iPhone and Android apps are companions to the desktop app. They share its
-editor and note format.
+The iPhone and Android apps share the desktop app's editor, note format and
+AI features.
 
-| | Phone | Computer |
-| --- | --- | --- |
-| Read, write and search notes; folders, tags, pictures | Yes | Yes |
-| Read and correct meeting transcripts | Yes | Yes |
-| Sync through Google Drive | Yes | Yes |
-| Record and transcribe meetings | No | Yes |
-| AI summaries and questions, export, calendar | No | Yes |
+| | iPhone | Android | Computer |
+| --- | --- | --- | --- |
+| Notes, folders, tags, pictures, search | Yes | Yes | Yes |
+| Read and correct meeting transcripts | Yes | Yes | Yes |
+| Sync through Google Drive | Yes | Yes | Yes |
+| AI summaries and questions (with a Claude API key) | Yes | Yes | Yes |
+| Share or export a note | Word, Markdown, text | Word, Markdown, text | PDF, Word, Markdown, text |
+| Record in-person meetings | Yes | No | Yes |
+| Record Zoom and Teams calls | No | No | Yes |
+| Speaker labels, saved audio, calendar names | No | No | Yes |
+
+**Recording on iPhone** uses Apple's speech recognition. Tap **Record** above
+the note list; the transcript appears in a new meeting note as people speak,
+and the screen stays on while recording. For most languages, including
+English, the speech is recognized on the iPhone itself. For a language the
+iPhone can only recognize with Apple's servers, the app says so when the
+recording starts. The names and vocabulary list in Settings applies, and the
+recording syncs to your other devices like any note. The first recording asks
+for permission to use the microphone and speech recognition.
 
 Phones do not let one app hear another app's call audio, so recording Zoom
 and Teams calls stays on the computer. Saved audio also stays on the computer
 that recorded it; the transcript syncs everywhere.
+
+**AI on a phone** needs the Claude API key entered in that phone's Settings;
+it is kept on the phone.
 
 ### Android
 

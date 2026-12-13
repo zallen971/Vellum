@@ -141,3 +141,14 @@ body.mobile #transcript > header > .spacer { flex-basis: 0; }
 body.mobile #ask-form { align-items: center; }
 body.mobile #ask-input { min-width: 0; font-size: 16px; padding: 9px 10px; }
 body.mobile #ask-body { padding-left: 16px; padding-right: 16px; }
+
+/* Recording on phones that support it (iPhone: Apple's speech recognition). */
+body.mobile:not(.can-record) #btn-record-m { display: none !important; }
+body.mobile.can-record #btn-record { display: flex !important; }
+body.mobile.can-record #rec-bar:not([hidden]) { display: flex !important; padding: 8px 16px; gap: 10px; }
+body.mobile #rec-sources { display: none; }
+@media (min-width: 600px) { body.mobile #rec-sources { display: inline; } }
+.topbar-actions { display: flex; gap: 6px; align-items: center; }
+body.mobile #btn-record-m { display: flex; align-items: center; gap: 6px; }
+body.mobile #btn-record-m.recording { border-color: var(--rec); color: var(--rec); font-weight: 600; }
+body.mobile #btn-record-m.recording .dot { animation: pulse 1.2s ease-in-out infinite; }

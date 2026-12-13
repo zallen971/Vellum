@@ -85,6 +85,31 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
             return {};
           },
         },
+        // Stand-in for the app's speech plugin (Apple's recognizer on a real
+        // iPhone): it "hears" one sentence after starting and one more on stop.
+        NoteSpeech: {
+          listeners: {},
+          emit(event, data) {
+            for (const fn of this.listeners[event] || []) fn(data);
+          },
+          async addListener(event, fn) {
+            (this.listeners[event] = this.listeners[event] || []).push(fn);
+            return { remove: async () => { this.listeners[event] = this.listeners[event].filter((f) => f !== fn); } };
+          },
+          async start(options) {
+            window.__speechStart = options;
+            setTimeout(() => {
+              this.emit('level', { rms: 0.2 });
+              this.emit('segment', { start: 1.2, duration: 2.1, text: 'we will ship on friday' });
+            }, 300);
+            return { onDevice: true };
+          },
+          async stop() {
+            this.emit('segment', { start: 6.5, duration: 1.4, text: 'Sam writes the release notes.' });
+            window.__speechStopped = true;
+            return {};
+          },
+        },
       },
     };
   }, google.base);
@@ -272,6 +297,45 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await swipe(12, 185, 110, 5);
   await page.waitForSelector('#sidebar', { state: 'hidden' });
   assert.equal(await visible('#editor-pane'), true);
+
+  // ---- recording an in-person meeting on the iPhone
+  await page.setViewportSize({ width: 390, height: 844 });
+  const pane = await page.evaluate(() => document.body.dataset.pane);
+  if (pane === 'editor') await page.click('#btn-back');
+  if (pane === 'menu') await page.click('#btn-close-menu');
+  await page.waitForSelector('body[data-pane=list]');
+  await page.click('#btn-menu');
+  await page.click('#btn-settings');
+  await page.fill('#set-vocabulary', 'ship on friday = ship on Friday\nSam');
+  await page.locator('#set-vocabulary').dispatchEvent('change');
+  await page.click('#settings button[value=close]');
+  await page.click('#btn-close-menu');
+  await page.waitForSelector('body[data-pane=list]');
+  assert.equal(await visible('#btn-record-m'), true, 'Record button on the iPhone');
+  await page.click('#btn-record-m');
+  await page.waitForSelector('#rec-bar:not([hidden])');
+  await page.waitForSelector('body[data-pane=editor]');
+  assert.match(await page.inputValue('#title'), /^Meeting — /);
+  await page.waitForSelector('#transcript-body .seg:has-text("we will ship on Friday")', { timeout: 10000 });
+  assert.deepEqual((await page.evaluate(() => window.__speechStart)).contextualStrings, ['ship on Friday', 'Sam'], 'names are passed to the recognizer');
+  assert.equal(await page.textContent('#btn-record-m-label'), 'Stop');
+  await shot('mobile-recording.png');
+  await page.click('#rec-stop');
+  await page.waitForSelector('#rec-bar', { state: 'hidden' });
+  await page.waitForSelector('#transcript-body .seg:has-text("Sam writes the release notes.")');
+  assert.equal(await page.locator('#transcript-body .seg').count(), 2);
+  assert.equal(await page.evaluate(() => window.__speechStopped), true);
+  assert.match(await page.textContent('#transcript-body .seg time'), /^00:01$/);
+  // the recording syncs like any other note
+  const recordedTitle = await page.inputValue('#title');
+  for (let i = 0; i < 40 && !desk.store.list().some((n) => n.title === recordedTitle); i++) {
+    await page.waitForTimeout(500);
+    await syncOnce(desk);
+  }
+  const recorded = desk.store.list().find((n) => n.title === recordedTitle);
+  assert.ok(recorded, 'the iPhone recording reached the desktop');
+  assert.deepEqual(desk.store.get(recorded.id).transcript.map((t) => t.text), ['we will ship on Friday', 'Sam writes the release notes.']);
+  assert.ok(desk.store.get(recorded.id).meeting.endedAt);
 
   // ---- foldable: one device folded (outer screen) and unfolded (inner screen),
   // resized in place the way the system resizes the app's window.

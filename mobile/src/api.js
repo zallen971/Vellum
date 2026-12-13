@@ -6,7 +6,7 @@ const { NoteCore } = require('../../src/shared/note-core');
 const { SyncManager } = require('../../src/shared/sync-manager');
 const Anthropic = require('@anthropic-ai/sdk');
 const { createAI } = require('../../src/shared/ai');
-const { parseVocabulary } = require('../../src/main/vocab');
+const { parseVocabulary, applyVocabulary } = require('../../src/main/vocab');
 const { toDocx } = require('../../src/shared/doc-export');
 
 const FORMATS = {
@@ -161,12 +161,76 @@ async function boot() {
     terms: parseVocabulary(settings.vocabulary).terms,
   });
 
+  // ---- recording in-person meetings with Apple's on-device speech recognition
+  // (the NoteSpeech plugin in ios/App/App). Android has no such plugin yet.
+  const speech = platform === 'ios' && cap.Plugins && cap.Plugins.NoteSpeech;
+  const rec = { noteId: null, listeners: [], vocab: null, seq: 0 };
+  const recorder = {
+    native: true,
+    async start({ folderId } = {}) {
+      if (rec.noteId) throw new Error('A recording is already in progress.');
+      const startedAt = Date.now();
+      const when = new Date(startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+      const meeting = { source: 'In-person meeting', startedAt, endedAt: null, attendees: [], hasAudio: false };
+      rec.vocab = parseVocabulary(settings.vocabulary);
+      const listen = async (event, fn) => rec.listeners.push(await speech.addListener(event, fn));
+      await listen('segment', (s) => {
+        if (!rec.noteId) return;
+        const seg = {
+          id: `p${startedAt.toString(36)}-${(rec.seq += 1)}`,
+          start: Number(s.start) || 0,
+          duration: Number(s.duration) || 0,
+          text: applyVocabulary(String(s.text || '').trim(), rec.vocab),
+          speaker: null,
+        };
+        if (!seg.text) return;
+        store.appendTranscript(rec.noteId, [seg]);
+        emit('rec:segments', { noteId: rec.noteId, segments: [seg], retract: [] });
+      });
+      await listen('level', (e) => emit('rec:level', Number(e.rms) || 0));
+      await listen('notice', (e) => emit('rec:error', { message: String(e.message || '') }));
+      const note = store.create({ title: `Meeting — ${when}`, kind: 'meeting', meeting, folderId: folderId || null });
+      rec.noteId = note.id;
+      try {
+        await speech.start({
+          locale: settings.language && settings.language !== 'auto' ? settings.language : navigator.language,
+          contextualStrings: rec.vocab.terms,
+        });
+      } catch (err) {
+        await recorder.stop().catch(() => {});
+        store.remove(note.id);
+        throw err;
+      }
+      return { noteId: note.id, startedAt };
+    },
+    async stop() {
+      const noteId = rec.noteId;
+      if (!noteId) return null;
+      try {
+        await speech.stop(); // resolves once the last words are in
+      } finally {
+        for (const l of rec.listeners.splice(0)) await Promise.resolve(l && l.remove && l.remove()).catch(() => {});
+        rec.noteId = null;
+        const note = store.get(noteId);
+        if (note) store.update(noteId, { meeting: { ...(note.meeting || {}), endedAt: Date.now() } });
+        sync.schedule(3000);
+      }
+      return { noteId };
+    },
+    state: async () => ({ active: !!rec.noteId, noteId: rec.noteId }),
+    sendAudio: () => {},
+    onSegments: on('rec:segments'),
+    onError: on('rec:error'),
+    onLevel: on('rec:level'),
+  };
+
   const publicSettings = () => ({
     ...settings,
     hasApiKey: !!secret.claudeKey,
     hasGoogleSecret: !!secret.googleSecret,
     platform,
     mobile: true,
+    canRecord: !!speech,
     version: window.NOTEAPP_VERSION || '',
     dataDirIsDefault: true,
     dataDir: '',
@@ -292,7 +356,7 @@ async function boot() {
       },
     },
     models: { list: async () => [], install: unavailable, cancel: nothing, remove: unavailable, onProgress: never },
-    rec: { start: unavailable, stop: nothing, state: async () => ({ active: false, noteId: null }), sendAudio: () => {}, onSegments: never, onError: never },
+    rec: speech ? recorder : { start: unavailable, stop: nothing, state: async () => ({ active: false, noteId: null }), sendAudio: () => {}, onSegments: never, onError: never },
     meeting: { detect: async () => ({ zoomMeeting: false, zoomRunning: false, teamsRunning: false }), onDetected: never, onState: never },
     ai: {
       summarize: async (id) => {

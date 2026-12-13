@@ -899,21 +899,43 @@ function updateRecUi() {
   $('btn-record').classList.toggle('recording', active);
   $('btn-record').disabled = starting;
   $('btn-record-label').textContent = starting ? 'Starting…' : active ? 'Stop recording' : 'Record meeting';
+  $('btn-record-m').classList.toggle('recording', active);
+  $('btn-record-m').disabled = starting;
+  $('btn-record-m-label').textContent = starting ? '…' : active ? 'Stop' : 'Record';
   $('rec-bar').hidden = !active;
   renderList();
   if (state.note) updateTranscriptHeader();
 }
 
+// On iPhone the phone's own speech recognizer listens to the microphone, so
+// there is no model to download and no audio to stream from the page.
+function nativeRecorder() {
+  let off = null;
+  return {
+    async open() {
+      off = api.rec.onLevel((rms) => {
+        $('rec-level').style.width = `${Math.min(100, Math.round(Math.sqrt(rms) * 160))}%`;
+      });
+      return { mic: true, system: false, native: true };
+    },
+    begin() {},
+    async close() {
+      if (off) off();
+      off = null;
+    },
+  };
+}
+
 async function startRecording() {
   if (state.rec.active || state.rec.starting) return;
-  const models = await api.models.list();
-  if (!models.some((m) => m.id === state.settings.modelId && m.installed)) {
+  const models = api.rec.native ? null : await api.models.list();
+  if (models && !models.some((m) => m.id === state.settings.modelId && m.installed)) {
     openSettings('Download a speech model below, then click Record meeting again.');
     return;
   }
   state.rec.starting = true;
   updateRecUi();
-  const recorder = new Recorder({
+  const recorder = api.rec.native ? nativeRecorder() : new Recorder({
     onAudio: (payload) => api.rec.sendAudio(payload),
     onLevel: (rms) => {
       $('rec-level').style.width = `${Math.min(100, Math.round(Math.sqrt(rms) * 160))}%`;
@@ -932,7 +954,8 @@ async function startRecording() {
 
     const label = $('rec-sources');
     label.classList.toggle('warn', !sources.mic || (state.settings.captureSystemAudio && !sources.system));
-    if (sources.mic && sources.system) label.textContent = 'Microphone + computer audio';
+    if (sources.native) label.textContent = 'Microphone · transcribed on this phone';
+    else if (sources.mic && sources.system) label.textContent = 'Microphone + computer audio';
     else if (sources.system) label.textContent = 'Computer audio only — microphone unavailable';
     else if (state.settings.captureSystemAudio) {
       label.textContent = 'Microphone only — computer audio unavailable, other participants may be missed';
@@ -996,6 +1019,7 @@ async function stopRecording() {
 }
 
 $('btn-record').addEventListener('click', () => (state.rec.active ? stopRecording() : startRecording()));
+$('btn-record-m').addEventListener('click', () => (state.rec.active ? stopRecording() : startRecording()));
 $('rec-stop').addEventListener('click', stopRecording);
 $('rec-open').addEventListener('click', () => state.rec.noteId && openNote(state.rec.noteId));
 
@@ -1432,6 +1456,7 @@ window.addEventListener('blur', save);
 (async function init() {
   state.settings = await api.settings.get();
   document.body.classList.toggle('mac', state.settings.platform === 'darwin');
+  document.body.classList.toggle('can-record', !!state.settings.canRecord);
   state.meeting = await api.meeting.detect();
   await Promise.all([refreshFolders(), refreshTags()]);
   await refreshList();
