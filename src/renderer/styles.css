@@ -1,13 +1,14 @@
 :root {
+  /* Vellum violet, from the app icon */
   --bg: #ffffff;
-  --bg-side: #f3f2ef;
-  --bg-list: #faf9f7;
-  --bg-hover: #ecebe7;
-  --bg-active: #e3e1db;
-  --border: #e2e0da;
-  --text: #1d1d1f;
-  --muted: #6e6c66;
-  --accent: #2f6f5e;
+  --bg-side: #f5f3fa;
+  --bg-list: #fbfafd;
+  --bg-hover: #eeeaf6;
+  --bg-active: #e4def2;
+  --border: #e5e0ee;
+  --text: #1c1726;
+  --muted: #6c6579;
+  --accent: #6d3fd6;
   --accent-text: #ffffff;
   --danger: #c0392b;
   --rec: #d93a2b;
@@ -17,16 +18,16 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #17181b;
-    --bg-side: #101113;
-    --bg-list: #141518;
-    --bg-hover: #202227;
-    --bg-active: #2a2d33;
-    --border: #2a2c31;
-    --text: #e9e8e4;
-    --muted: #9a9892;
-    --accent: #58b39a;
-    --accent-text: #08130f;
+    --bg: #120e1b;
+    --bg-side: #0c0913;
+    --bg-list: #100c18;
+    --bg-hover: #1d1729;
+    --bg-active: #2a2140;
+    --border: #2a2238;
+    --text: #ece8f4;
+    --muted: #9d95ad;
+    --accent: #a78bfa;
+    --accent-text: #160b2e;
     --danger: #ef6f61;
     --rec: #f0584a;
     --banner: #3a3214;

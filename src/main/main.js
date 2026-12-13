@@ -769,7 +769,7 @@ function createWindow() {
     minWidth: 820,
     minHeight: 520,
     show: false,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#17181b' : '#ffffff',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#120e1b' : '#ffffff',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     // macOS takes the icon from the app bundle; Windows and Linux get it here
     // as well as from the program file, so the taskbar always has one.

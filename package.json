@@ -1,6 +1,6 @@
 {
   "name": "note-app",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Vellum: notes with on-device meeting transcription",
   "main": "src/main/main.js",
   "scripts": {
@@ -85,7 +85,7 @@
       ],
       "category": "Office",
       "artifactName": "Vellum-${version}-${arch}.${ext}",
-      "icon": "build/icon.png",
+      "icon": "build/icon-linux.png",
       "synopsis": "Notes with on-device meeting transcription",
       "executableName": "vellum"
     },

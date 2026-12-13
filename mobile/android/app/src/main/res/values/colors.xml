@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Vellum violet, matching the app icon -->
+    <color name="colorPrimary">#6D3FD6</color>
+    <color name="colorPrimaryDark">#120E1B</color>
+    <color name="colorAccent">#A78BFA</color>
+</resources>

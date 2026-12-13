@@ -28,10 +28,12 @@ def rounded_mask(size, box, radius, scale=4):
     return big.resize(size, Image.LANCZOS)
 
 
-def desktop_icon(size=1024):
-    """The tile with transparent corners, at macOS proportions (824 of 1024)."""
+def desktop_icon(size=1024, fill=824 / 1024):
+    """The tile with transparent corners. `fill` is the share of the canvas the
+    tile covers: macOS icons leave Apple's margin (824 of 1024); Windows and
+    Linux icons fill nearly the whole square, like other apps there."""
     cx, cy = (TILE[0] + TILE[2]) / 2, (TILE[1] + TILE[3]) / 2
-    half = (TILE[2] - TILE[0]) / 2 * 1024 / 824
+    half = (TILE[2] - TILE[0]) / 2 / fill
     crop = (round(cx - half), round(cy - half), round(cx + half), round(cy + half))
     rgba = src.convert('RGBA')
     rgba.putalpha(rounded_mask(src.size, (TILE[0] - 1, TILE[1] - 1, TILE[2] + 1, TILE[3] + 1), RADIUS))
@@ -75,14 +77,15 @@ def out(*parts):
     return p
 
 
-desk = desktop_icon(1024)
-desk.save(out('build', 'icon.png'))
+desktop_icon(1024).save(out('build', 'icon.png'))  # macOS
+full = desktop_icon(1024, fill=0.96)  # Windows and Linux
+full.save(out('build', 'icon-linux.png'))
 ico_sizes = [(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64), (128, 128), (256, 256)]
 # Bitmap frames: some Windows surfaces (the taskbar among them) can fail on PNG-compressed small icons.
-desk.save(out('build', 'icon.ico'), format='ICO', sizes=ico_sizes, bitmap_format='bmp')
-desk.save(out('src', 'assets', 'icon.ico'), format='ICO', sizes=ico_sizes, bitmap_format='bmp')
-desk.resize((256, 256), Image.LANCZOS).save(out('src', 'assets', 'icon.png'))
-desk.resize((32, 32), Image.LANCZOS).save(out('src', 'assets', 'tray.png'))
+full.save(out('build', 'icon.ico'), format='ICO', sizes=ico_sizes, bitmap_format='bmp')
+full.save(out('src', 'assets', 'icon.ico'), format='ICO', sizes=ico_sizes, bitmap_format='bmp')
+full.resize((256, 256), Image.LANCZOS).save(out('src', 'assets', 'icon.png'))
+desktop_icon(1024, fill=1.0).resize((32, 32), Image.LANCZOS).save(out('src', 'assets', 'tray.png'))
 tray_template(22).save(out('src', 'assets', 'trayTemplate.png'))
 tray_template(44).save(out('src', 'assets', 'trayTemplate@2x.png'))
 
