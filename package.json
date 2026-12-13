@@ -1,7 +1,7 @@
 {
   "name": "note-app",
-  "version": "1.5.0",
-  "description": "Notes app with on-device meeting transcription for Zoom and Teams",
+  "version": "1.6.0",
+  "description": "Vellum: notes with on-device meeting transcription",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
@@ -15,7 +15,7 @@
     "type": "git",
     "url": "git+https://github.com/zallen971/Note-App.git"
   },
-  "author": "Note App",
+  "author": "Vellum",
   "license": "UNLICENSED",
   "bugs": {
     "url": "https://github.com/zallen971/Note-App/issues"
@@ -35,11 +35,11 @@
     "tar": "^7.5.23",
     "unbzip2-stream": "^1.4.3"
   },
-  "productName": "Note App",
+  "productName": "Vellum",
   "private": true,
   "build": {
     "appId": "com.noteapp.desktop",
-    "productName": "Note App",
+    "productName": "Vellum",
     "files": [
       "src/**/*",
       "package.json"
@@ -60,12 +60,12 @@
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Note App uses the microphone to transcribe what you say in meetings.",
-        "NSAudioCaptureUsageDescription": "Note App captures computer audio to transcribe what other meeting participants say.",
-        "NSScreenCaptureUsageDescription": "Note App needs this permission to capture computer audio during meetings. The screen itself is not recorded."
+        "NSMicrophoneUsageDescription": "Vellum uses the microphone to transcribe what you say in meetings.",
+        "NSAudioCaptureUsageDescription": "Vellum captures computer audio to transcribe what other meeting participants say.",
+        "NSScreenCaptureUsageDescription": "Vellum needs this permission to capture computer audio during meetings. The screen itself is not recorded."
       },
       "identity": "-",
-      "artifactName": "Note-App-${version}-${arch}.${ext}"
+      "artifactName": "Vellum-${version}-${arch}.${ext}"
     },
     "win": {
       "target": [
@@ -77,16 +77,17 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "Note-App-Setup-${version}.${ext}"
+      "artifactName": "Vellum-Setup-${version}.${ext}"
     },
     "linux": {
       "target": [
         "AppImage"
       ],
       "category": "Office",
-      "artifactName": "Note-App-${version}-${arch}.${ext}",
+      "artifactName": "Vellum-${version}-${arch}.${ext}",
       "icon": "build/icon.png",
-      "synopsis": "Notes with on-device meeting transcription"
+      "synopsis": "Notes with on-device meeting transcription",
+      "executableName": "vellum"
     },
     "publish": [
       {

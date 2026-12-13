@@ -42,7 +42,7 @@ ${transcript ? `<h1>Transcript</h1>\n${transcript}` : ''}
 
 /** Renders the note to PDF in a hidden window with scripting disabled. */
 async function toPdf(note, bodyHtml, BrowserWindow) {
-  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'noteapp-pdf-')), 'note.html');
+  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vellum-pdf-')), 'note.html');
   fs.writeFileSync(tmp, toHtml(note, bodyHtml));
   const win = new BrowserWindow({
     show: false,

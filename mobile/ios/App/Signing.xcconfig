@@ -1,4 +1,4 @@
-// Signing settings for installing Note App on your own iPhone.
+// Signing settings for installing Vellum on your own iPhone.
 //
 // `npm run ios` creates Signing.local.xcconfig next to this file with an app
 // ID that is unique to you (Apple refuses an app ID someone else already

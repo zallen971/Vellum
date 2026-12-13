@@ -27,7 +27,7 @@ const { ModelManager } = require('./models');
 const { WavWriter, serveFile } = require('./audio-file');
 const { parseVocabulary, applyVocabulary } = require('./vocab');
 const { Calendar } = require('./calendar');
-const { hasNotes, migrate } = require('./data-dir');
+const { hasNotes, migrate, adoptLegacyFolder } = require('./data-dir');
 const { SyncManager } = require('../shared/sync-manager');
 const meetingDetect = require('./meeting-detect');
 
@@ -39,6 +39,14 @@ const WINDOWS_APP_ID = 'com.noteapp.desktop';
 const GLOBAL_SHORTCUT = 'CommandOrControl+Alt+R';
 
 if (process.env.NOTEAPP_USER_DATA) app.setPath('userData', process.env.NOTEAPP_USER_DATA);
+else {
+  // Note App is now Vellum: bring the old data folder's contents across once.
+  try {
+    adoptLegacyFolder(path.join(app.getPath('appData'), 'Note App'), app.getPath('userData'));
+  } catch {
+    // leave everything where it is; the app starts fresh rather than not at all
+  }
+}
 if (process.platform === 'win32') app.setAppUserModelId(WINDOWS_APP_ID);
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -133,13 +141,13 @@ function openStore() {
 async function chooseDataDir() {
   if (rec.active) throw new Error('Stop the recording before moving your notes.');
   const res = await dialog.showOpenDialog(win, {
-    title: 'Choose where Note App keeps your notes',
+    title: 'Choose where Vellum keeps your notes',
     properties: ['openDirectory', 'createDirectory'],
   });
   if (res.canceled || !res.filePaths[0]) return null;
   let target = res.filePaths[0];
   // Keep the app's files together instead of scattering them in the chosen folder.
-  if (path.basename(target) !== 'Note App Data' && !hasNotes(target)) target = path.join(target, 'Note App Data');
+  if (!['Vellum Data', 'Note App Data'].includes(path.basename(target)) && !hasNotes(target)) target = path.join(target, 'Vellum Data');
   return moveDataDir(target);
 }
 
@@ -376,7 +384,7 @@ async function pollMeetings() {
     if (Notification.isSupported() && win && !win.isFocused()) {
       const n = new Notification({
         title: 'Zoom meeting detected',
-        body: 'Click to open Note App and start transcribing.',
+        body: 'Click to open Vellum and start transcribing.',
       });
       n.on('click', showWindow);
       n.show();
@@ -685,14 +693,14 @@ function toggleRecording() {
 
 function updateTray() {
   if (!tray) return;
-  tray.setToolTip(rec.active ? 'Note App — recording' : 'Note App');
+  tray.setToolTip(rec.active ? 'Vellum — recording' : 'Vellum');
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Open Note App', click: showWindow },
+      { label: 'Open Vellum', click: showWindow },
       { label: rec.active ? 'Stop Recording' : 'Record Meeting', click: toggleRecording },
       { label: 'New Note', click: () => (showWindow(), send('menu', 'new-note')) },
       { type: 'separator' },
-      { label: 'Quit Note App', click: () => ((quitting = true), app.quit()) },
+      { label: 'Quit Vellum', click: () => ((quitting = true), app.quit()) },
     ]),
   );
 }

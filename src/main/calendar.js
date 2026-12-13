@@ -62,7 +62,7 @@ class Calendar {
         }
         const page = (msg) => {
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-          res.end(`<!doctype html><meta charset="utf-8"><title>Note App</title><body style="font:16px system-ui;margin:15vh auto;max-width:28em;text-align:center"><p>${msg}</p></body>`);
+          res.end(`<!doctype html><meta charset="utf-8"><title>Vellum</title><body style="font:16px system-ui;margin:15vh auto;max-width:28em;text-align:center"><p>${msg}</p></body>`);
         };
         const finish = (fn, value) => {
           clearTimeout(timer);
@@ -70,11 +70,11 @@ class Calendar {
           fn(value);
         };
         if (url.searchParams.get('state') !== state) {
-          page('This sign-in link is not valid. Return to Note App and try again.');
+          page('This sign-in link is not valid. Return to Vellum and try again.');
           return;
         }
         if (url.searchParams.get('error')) {
-          page('Sign-in was not completed. You can close this tab and return to Note App.');
+          page('Sign-in was not completed. You can close this tab and return to Vellum.');
           const desc = url.searchParams.get('error_description') || url.searchParams.get('error');
           finish(reject, new Error(String(desc).split('\r\n')[0]));
           return;
@@ -87,10 +87,10 @@ class Calendar {
             code_verifier: verifier,
           });
           const account = await this.me(tok.access_token).catch(() => '');
-          page('You are signed in. You can close this tab and return to Note App.');
+          page('You are signed in. You can close this tab and return to Vellum.');
           finish(resolve, { refreshToken: tok.refresh_token, accessToken: tok.access_token, account });
         } catch (err) {
-          page('Sign-in failed. Return to Note App for details.');
+          page('Sign-in failed. Return to Vellum for details.');
           finish(reject, err);
         }
       });

@@ -961,7 +961,7 @@ async function startRecording() {
       label.textContent = 'Microphone only — computer audio unavailable, other participants may be missed';
       setBanner(
         state.settings.platform === 'darwin'
-          ? 'Computer audio could not be captured. Allow Note App under Screen & System Audio Recording, then restart the recording.'
+          ? 'Computer audio could not be captured. Allow Vellum under Screen & System Audio Recording, then restart the recording.'
           : 'Computer audio could not be captured, so only your microphone is being transcribed.',
         state.settings.platform === 'darwin' ? 'Open Privacy Settings' : 'OK',
         () => state.settings.platform === 'darwin' && api.app.openPrivacySettings('screen'),
@@ -1255,7 +1255,7 @@ async function openSettings(hint) {
   $('set-g-secret').placeholder = state.settings.hasGoogleSecret ? 'Saved' : '';
   renderDrive(await api.drive.status());
   $('set-api-key').value = '';
-  $('about').textContent = `Note App ${state.settings.version}. Notes are stored on this ${isMobile ? 'device' : 'computer'}.`;
+  $('about').textContent = `Vellum ${state.settings.version}. Notes are stored on this ${isMobile ? 'device' : 'computer'}.`;
   syncLanguageRow();
   syncKeyUi();
   await Promise.all([renderModels(), fillMicList()]);
@@ -1417,7 +1417,7 @@ api.update.onReady(({ version }) => {
   setBanner(`Version ${version} is ready to install.`, 'Restart now', () => api.update.install());
 });
 api.update.onAvailable(({ version, url }) => {
-  setBanner(`Version ${version} of Note App is available.`, 'Download', () => api.app.openExternal(url));
+  setBanner(`Version ${version} of Vellum is available.`, 'Download', () => api.app.openExternal(url));
 });
 
 $('btn-save-key').addEventListener('click', async () => {

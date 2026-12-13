@@ -61,13 +61,13 @@ public class NoteSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
         SFSpeechRecognizer.requestAuthorization { status in
             DispatchQueue.main.async {
                 guard status == .authorized else {
-                    call.reject("Speech recognition is turned off for Note App. Turn it on in Settings → Privacy & Security → Speech Recognition.", "speech_denied")
+                    call.reject("Speech recognition is turned off for Vellum. Turn it on in Settings → Privacy & Security → Speech Recognition.", "speech_denied")
                     return
                 }
                 Self.requestMicrophone { granted in
                     DispatchQueue.main.async {
                         guard granted else {
-                            call.reject("Note App can't use the microphone. Turn it on in Settings → Privacy & Security → Microphone.", "mic_denied")
+                            call.reject("Vellum can't use the microphone. Turn it on in Settings → Privacy & Security → Microphone.", "mic_denied")
                             return
                         }
                         do {

@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Note App</string>
+        <string>Vellum</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -52,9 +52,9 @@
 		<string>armv7</string>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Note App uses the microphone to transcribe the in-person meetings you record.</string>
+	<string>Vellum uses the microphone to transcribe the in-person meetings you record.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Note App turns what is said in a recorded meeting into a written transcript.</string>
+	<string>Vellum turns what is said in a recorded meeting into a written transcript.</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

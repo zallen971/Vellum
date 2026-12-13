@@ -28,15 +28,15 @@ jobs:
           - name: Windows
             os: windows-latest
             build: npx electron-builder --win --x64 --publish never
-            app: dist/win-unpacked/Note App.exe
+            app: dist/win-unpacked/Vellum.exe
           - name: macOS
             os: macos-latest
             build: npx electron-builder --mac --arm64 --x64 --publish never
-            app: dist/mac-arm64/Note App.app/Contents/MacOS/Note App
+            app: dist/mac-arm64/Vellum.app/Contents/MacOS/Vellum
           - name: Linux
             os: ubuntu-latest
             build: npx electron-builder --linux --x64 --publish never
-            app: dist/linux-unpacked/note-app
+            app: dist/linux-unpacked/vellum
             display: xvfb-run -a
     defaults:
       run:
@@ -88,7 +88,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.release == ''
         with:
-          name: Note-App-${{ matrix.name }}
+          name: Vellum-${{ matrix.name }}
           retention-days: 5
           path: |
             dist/*.exe
@@ -102,7 +102,7 @@ jobs:
         with:
           tag_name: ${{ inputs.release || github.ref_name }}
           target_commitish: ${{ github.sha }}
-          name: Note App ${{ inputs.release || github.ref_name }}
+          name: Vellum ${{ inputs.release || github.ref_name }}
           generate_release_notes: true
           # latest.yml and the blockmap are what the Windows app reads to update itself.
           files: |
@@ -146,12 +146,12 @@ jobs:
           npx cap sync android
           cd android
           ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk "../Note-App-$(node -p "require('../package.json').version").apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "../Vellum-$(node -p "require('../package.json').version").apk"
 
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.release == ''
         with:
-          name: Note-App-Android
+          name: Vellum-Android
           retention-days: 5
           path: mobile/*.apk
           if-no-files-found: error
@@ -162,7 +162,7 @@ jobs:
         with:
           tag_name: ${{ inputs.release || github.ref_name }}
           target_commitish: ${{ github.sha }}
-          name: Note App ${{ inputs.release || github.ref_name }}
+          name: Vellum ${{ inputs.release || github.ref_name }}
           files: mobile/*.apk
 
   ios:
@@ -216,7 +216,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.release == ''
         with:
-          name: Note-App-iOS
+          name: Vellum-iOS
           retention-days: 5
           path: mobile/build/*-iOS-unsigned.ipa
           if-no-files-found: error
@@ -227,5 +227,5 @@ jobs:
         with:
           tag_name: ${{ inputs.release || github.ref_name }}
           target_commitish: ${{ github.sha }}
-          name: Note App ${{ inputs.release || github.ref_name }}
+          name: Vellum ${{ inputs.release || github.ref_name }}
           files: mobile/build/*-iOS-unsigned.ipa

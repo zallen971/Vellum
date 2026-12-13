@@ -1,6 +1,6 @@
 'use strict';
 // Writes ios/App/Signing.local.xcconfig: your own app ID and (optionally) your
-// Apple team, used when Xcode signs Note App for your iPhone.
+// Apple team, used when Xcode signs Vellum for your iPhone.
 //
 //   node scripts/ios-signing.js             create it if missing (npm run ios does this)
 //   node scripts/ios-signing.js --team ABCDE12345
@@ -55,7 +55,7 @@ function main() {
   if (!unchanged) {
     fs.writeFileSync(
       FILE,
-      '// Your own signing settings for Note App. Not committed to git.\n' +
+      '// Your own signing settings for Vellum. Not committed to git.\n' +
         '// Change them with: npm run ios:signing -- --team <Team ID> | --new | --bundle-id <id>\n' +
         `PRODUCT_BUNDLE_IDENTIFIER = ${next.PRODUCT_BUNDLE_IDENTIFIER}\n` +
         (next.DEVELOPMENT_TEAM ? `DEVELOPMENT_TEAM = ${next.DEVELOPMENT_TEAM}\n` : ''),

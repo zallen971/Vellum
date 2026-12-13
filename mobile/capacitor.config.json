@@ -1,8 +1,10 @@
 {
   "appId": "com.noteapp.mobile",
-  "appName": "Note App",
+  "appName": "Vellum",
   "webDir": "www",
   "plugins": {
-    "CapacitorHttp": { "enabled": true }
+    "CapacitorHttp": {
+      "enabled": true
+    }
   }
 }

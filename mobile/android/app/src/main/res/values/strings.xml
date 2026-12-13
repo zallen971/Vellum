@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Note App</string>
-    <string name="title_activity_main">Note App</string>
+    <string name="app_name">Vellum</string>
+    <string name="title_activity_main">Vellum</string>
     <string name="package_name">com.noteapp.mobile</string>
     <string name="custom_url_scheme">com.noteapp.mobile</string>
 </resources>

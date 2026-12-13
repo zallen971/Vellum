@@ -45,8 +45,8 @@ swap("connect-src 'none'", `connect-src ${connect}`);
 swap('../../node_modules/quill/dist/quill.snow.css', 'quill.snow.css');
 swap('../../node_modules/quill/dist/quill.js', 'quill.js');
 swap(
-  '<title>Note App</title>',
-  '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<title>Note App</title>',
+  '<title>Vellum</title>',
+  '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<title>Vellum</title>',
 );
 swap('<link rel="stylesheet" href="styles.css">', '<link rel="stylesheet" href="styles.css">\n<link rel="stylesheet" href="mobile.css">');
 swap('<script type="module" src="app.js"></script>', '<script src="api.js"></script>\n<script type="module" src="app.js"></script>');

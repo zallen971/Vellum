@@ -74,7 +74,7 @@ export class Recorder {
     }
     this.streams = inputs.filter(Boolean);
     if (!this.streams.length) {
-      throw new Error('No audio source is available. Allow microphone access for Note App and try again.');
+      throw new Error('No audio source is available. Allow microphone access for Vellum and try again.');
     }
 
     this.ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'playback' });

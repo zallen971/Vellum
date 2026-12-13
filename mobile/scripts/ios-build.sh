@@ -13,8 +13,8 @@ npm run ios:prepare
 version=$(node -p "require('./package.json').version")
 build_number=${GITHUB_RUN_NUMBER:-1}
 mkdir -p build
-output="$PWD/build/Note-App-$version-iOS-unsigned.ipa"
-staging=$(mktemp -d "${TMPDIR:-/tmp}/note-app-ios.XXXXXX")
+output="$PWD/build/Vellum-$version-iOS-unsigned.ipa"
+staging=$(mktemp -d "${TMPDIR:-/tmp}/vellum-ios.XXXXXX")
 trap 'rm -rf "$staging"' EXIT
 
 xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
@@ -28,6 +28,6 @@ test -f "$app/public/index.html"
 test -f "$app/public/api.js"
 mkdir "$staging/Payload"
 mv "$app" "$staging/Payload/"
-(cd "$staging" && zip -qry Note-App.ipa Payload)
-mv "$staging/Note-App.ipa" "$output"
+(cd "$staging" && zip -qry Vellum.ipa Payload)
+mv "$staging/Vellum.ipa" "$output"
 printf '\nUnsigned iOS package: %s\n' "$output"

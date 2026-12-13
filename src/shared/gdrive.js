@@ -11,7 +11,10 @@
 // itself: it cannot read anything else in the person's Drive.
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
-const FOLDER_NAME = 'Note App Sync';
+const FOLDER_NAME = 'Vellum Sync';
+// The folder's name before the app was renamed; an existing one keeps being
+// used so devices that already sync stay together.
+const LEGACY_FOLDER_NAME = 'Note App Sync';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 
 class DriveError extends Error {
@@ -158,11 +161,13 @@ class GoogleDrive {
 
   /** Finds the sync folder, creating it on first use. */
   async ensureFolder() {
-    const q = `name = '${FOLDER_NAME}' and mimeType = '${FOLDER_MIME}' and trashed = false`;
+    const q = `(name = '${FOLDER_NAME}' or name = '${LEGACY_FOLDER_NAME}') and mimeType = '${FOLDER_MIME}' and trashed = false`;
     const found = await this._api('GET', '/drive/v3/files', {
-      query: { q, fields: 'files(id,createdTime)', orderBy: 'createdTime', spaces: 'drive' },
+      query: { q, fields: 'files(id,name,createdTime)', orderBy: 'createdTime', spaces: 'drive' },
     });
-    if (found.files && found.files.length) return found.files[0].id;
+    const files = (found && found.files) || [];
+    const pick = files.find((f) => f.name === FOLDER_NAME) || files[0];
+    if (pick) return pick.id;
     const made = await this._api('POST', '/drive/v3/files', {
       query: { fields: 'id' },
       headers: { 'Content-Type': 'application/json' },
@@ -229,4 +234,4 @@ class GoogleDrive {
   }
 }
 
-module.exports = { GoogleDrive, DriveError, SCOPE, FOLDER_NAME };
+module.exports = { GoogleDrive, DriveError, SCOPE, FOLDER_NAME, LEGACY_FOLDER_NAME };

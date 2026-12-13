@@ -47,9 +47,9 @@ function startMockGoogle() {
       if (url.pathname === '/drive/v3/files' && req.method === 'GET') {
         const q = url.searchParams.get('q') || '';
         const parent = /'([^']+)' in parents/.exec(q);
-        const name = /name = '([^']+)'/.exec(q);
+        const names = [...q.matchAll(/name = '([^']+)'/g)].map((m) => m[1]);
         if (parent && !files.has(parent[1])) return json(404, { error: { message: 'File not found' } });
-        const out = [...files.values()].filter((f) => (parent ? f.parents.includes(parent[1]) : true) && (name ? f.name === name[1] : true));
+        const out = [...files.values()].filter((f) => (parent ? f.parents.includes(parent[1]) : true) && (names.length ? names.includes(f.name) : true));
         return json(200, { files: out.map(view) });
       }
       if (url.pathname === '/drive/v3/files' && req.method === 'POST') {

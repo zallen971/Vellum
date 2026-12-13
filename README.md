@@ -1,4 +1,4 @@
-# Note App
+# Vellum
 
 A notes app for Windows, macOS and Linux that records your Zoom and Microsoft Teams
 meetings and turns them into transcribed, searchable notes, with companion
@@ -44,6 +44,22 @@ Google Drive.
 - **Ask** answers questions about a meeting ("what did we decide about
   pricing?") from its transcript and your notes.
 
+## Upgrading from Note App
+
+Vellum was called Note App before version 1.6.0. Installing Vellum over it
+keeps everything:
+
+- On first launch Vellum moves the old app's notes, settings and speech models
+  into its own folder.
+- Google Drive sync keeps using the existing **Note App Sync** folder, so
+  devices on either version stay in step.
+- Windows replaces Note App with Vellum. If Note App was pinned to the
+  taskbar, unpin it and pin Vellum.
+- On a Mac, drag Vellum to Applications and delete the old **Note App** app.
+  macOS keeps sign-ins per app name, so enter your Claude API key and sign in
+  to Google and Microsoft again in Settings.
+- On a phone, installing the new version updates the existing app in place.
+
 ## Install
 
 Download the latest installer from the
@@ -51,10 +67,10 @@ Download the latest installer from the
 
 | Computer | File to download |
 | --- | --- |
-| Windows 10 or 11 | `Note-App-Setup-<version>.exe` |
-| Mac with Apple Silicon (M1 or later) | `Note-App-<version>-arm64.dmg` |
-| Mac with an Intel processor | `Note-App-<version>-x64.dmg` |
-| Linux (64-bit Intel/AMD) | `Note-App-<version>-x86_64.AppImage` |
+| Windows 10 or 11 | `Vellum-Setup-<version>.exe` |
+| Mac with Apple Silicon (M1 or later) | `Vellum-<version>-arm64.dmg` |
+| Mac with an Intel processor | `Vellum-<version>-x64.dmg` |
+| Linux (64-bit Intel/AMD) | `Vellum-<version>-x86_64.AppImage` |
 
 The builds are not signed with a paid developer certificate, so the first
 launch needs one extra step:
@@ -64,7 +80,7 @@ launch needs one extra step:
 - **macOS** — after dragging the app to Applications, open it once, then go to
   **System Settings → Privacy & Security** and click **Open Anyway**.
 - **Linux** — make the file runnable and start it:
-  `chmod +x Note-App-*.AppImage && ./Note-App-*.AppImage`. On Ubuntu 22.04
+  `chmod +x Vellum-*.AppImage && ./Vellum-*.AppImage`. On Ubuntu 22.04
   and later, AppImages need `sudo apt install libfuse2` (Ubuntu 24.04:
   `libfuse2t64`). Capturing computer audio needs PulseAudio or PipeWire,
   which most desktops use.
@@ -74,7 +90,7 @@ launch needs one extra step:
 1. Open **Settings** and download a speech model. *Base (English)* is a good
    start; larger models are more accurate but slower.
 2. Click **Record meeting**. Allow microphone access when asked.
-3. macOS only: allow Note App under **System Settings → Privacy & Security →
+3. macOS only: allow Vellum under **System Settings → Privacy & Security →
    Screen & System Audio Recording**, then restart the app. This permission is
    how macOS lets an app hear the computer's audio; the screen is not recorded.
 
@@ -130,7 +146,7 @@ it is kept on the phone.
 
 ### Android
 
-Download `Note-App-<version>.apk` from the
+Download `Vellum-<version>.apk` from the
 [Releases page](https://github.com/zallen971/Note-App/releases/latest) on the
 phone and open it. Android asks once to allow installing apps from your
 browser or file manager. Later versions install over the top and keep your
@@ -138,7 +154,7 @@ notes.
 
 ### iPhone
 
-If a release has `Note-App-<version>-iOS-unsigned.ipa`, you can sign it with
+If a release has `Vellum-<version>-iOS-unsigned.ipa`, you can sign it with
 your Apple ID during installation. Release `v1.3.0` has no iPhone download.
 If you have a Mac, you can install directly with Xcode using the instructions
 below.
@@ -228,7 +244,7 @@ which is not committed to git.
 
 To make the same unsigned iPhone package that GitHub Actions builds, run
 `npm run ios:build` from `mobile/` after `npm ci`. The output is
-`mobile/build/Note-App-<version>-iOS-unsigned.ipa` relative to the repository
+`mobile/build/Vellum-<version>-iOS-unsigned.ipa` relative to the repository
 root. Use the sideloading instructions above to sign that file, or press
 **Run** in Xcode to install directly without an IPA.
 
@@ -268,7 +284,9 @@ phone-sized browser against a stand-in Google service.
 ## Sync with Google Drive
 
 Sync keeps notes, folders and tags the same on every computer and phone. The
-files live in a folder called **Note App Sync** in your own Google Drive; there
+files live in a folder called **Vellum Sync** in your own Google Drive (an
+existing **Note App Sync** folder from before the app was renamed keeps
+being used); there
 is no other server. It needs a one-time setup in Google Cloud, which is free.
 
 1. Open the [Google Cloud console](https://console.cloud.google.com), create a
@@ -282,7 +300,7 @@ is no other server. It needs a one-time setup in Google Cloud, which is free.
 4. **APIs & Services → Credentials → Create credentials → OAuth client ID**.
    For **Application type** choose **TVs and Limited Input devices**. Copy the
    **Client ID** and **Client secret**.
-5. On each device open Note App → **Settings → Google Drive sync**, paste the
+5. On each device open Vellum → **Settings → Google Drive sync**, paste the
    two values and choose **Sign in with Google**. The app shows a short code;
    enter it at `google.com/device` and approve. Google may first warn that the
    app is unverified, which is expected for a personal project: choose
@@ -311,11 +329,11 @@ both.
 ## Connect your Outlook calendar
 
 This is a one-time setup by a Microsoft 365 administrator. It creates an app
-registration that lets Note App read the signed-in person's own calendar.
+registration that lets Vellum read the signed-in person's own calendar.
 
 1. Open the [Microsoft Entra admin center](https://entra.microsoft.com) →
    **Identity → Applications → App registrations → New registration**.
-2. Name it `Note App`. Under **Supported account types** choose
+2. Name it `Vellum`. Under **Supported account types** choose
    *Accounts in this organizational directory only*.
 3. Under **Redirect URI** choose the platform **Public client/native (mobile &
    desktop)** and enter `http://localhost`. Click **Register**.
@@ -324,7 +342,7 @@ registration that lets Note App read the signed-in person's own calendar.
    Click **Grant admin consent** so colleagues are not asked individually.
 5. From the registration's **Overview** page copy the **Application (client)
    ID** and the **Directory (tenant) ID**.
-6. In Note App open **Settings → Outlook calendar**, paste both IDs and click
+6. In Vellum open **Settings → Outlook calendar**, paste both IDs and click
    **Sign in to Microsoft**. Your browser opens for the sign-in.
 
 No client secret is needed. The app only ever requests read access to the
@@ -336,7 +354,7 @@ IDs.
 
 Notes are plain files. **Settings → Storage and backup → Move notes…** moves
 them into any folder you choose; pick one inside OneDrive (or a similar synced
-folder) to get automatic backup. Point Note App on a second computer at the
+folder) to get automatic backup. Point Vellum on a second computer at the
 same folder and it uses the same notes. Google Drive for desktop works the
 same way; mark the folder **Available offline** so the note files are really
 on the disk.
@@ -420,8 +438,8 @@ started by hand without a tag keeps its installers as downloadable files for
 | Phone apps | Capacitor (`mobile/`), reusing the desktop interface |
 
 Speech models are downloaded from the sherpa-onnx GitHub releases into the
-app's own data folder (`%APPDATA%\Note App` on Windows,
-`~/Library/Application Support/Note App` on macOS), which is also where notes
+app's own data folder (`%APPDATA%\Vellum` on Windows,
+`~/Library/Application Support/Vellum` on macOS), which is also where notes
 live unless you move them.
 
 ### Signing

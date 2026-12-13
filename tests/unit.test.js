@@ -545,3 +545,43 @@ test('Windows icon and app ID are set up for the taskbar', () => {
   }
   assert.ok(fs.statSync(path.join(root, 'src', 'assets', 'icon.png')).size > 1000);
 });
+
+test('Vellum takes over the data folder left by Note App', () => {
+  const { adoptLegacyFolder } = require('../src/main/data-dir');
+  const appData = tmp();
+  const legacy = path.join(appData, 'Note App');
+  const current = path.join(appData, 'Vellum');
+  const store = new NoteStore(path.join(legacy, 'notes'));
+  const n = store.create({ title: 'From Note App' });
+  fs.writeFileSync(path.join(legacy, 'settings.json'), JSON.stringify({ modelId: 'base.en' }));
+  fs.mkdirSync(path.join(legacy, 'models', 'base.en'), { recursive: true });
+  fs.writeFileSync(path.join(legacy, 'models', 'base.en', '.complete'), 'x');
+  fs.mkdirSync(current); // Electron may already have created the new folder
+  fs.mkdirSync(path.join(current, 'Local Storage'));
+
+  assert.deepEqual(adoptLegacyFolder(legacy, current).sort(), ['models', 'notes', 'settings.json']);
+  assert.equal(new NoteStore(path.join(current, 'notes')).get(n.id).title, 'From Note App');
+  assert.ok(fs.existsSync(path.join(current, 'models', 'base.en', '.complete')));
+  assert.match(fs.readFileSync(path.join(legacy, 'MOVED TO VELLUM.txt'), 'utf8'), /Vellum/);
+
+  // Runs once: a set-up Vellum folder is never touched again.
+  fs.writeFileSync(path.join(legacy, 'settings.json'), '{"stale":true}');
+  assert.deepEqual(adoptLegacyFolder(legacy, current), []);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(current, 'settings.json'), 'utf8')).modelId, 'base.en');
+  // Nothing to do without an old folder.
+  assert.deepEqual(adoptLegacyFolder(path.join(appData, 'missing'), path.join(appData, 'Other')), []);
+});
+
+test('Google Drive sync keeps using a folder created before the rename', async () => {
+  const { google, drive } = await driveRig();
+  try {
+    const old = { id: 'legacy1', name: 'Note App Sync', parents: [], mimeType: 'application/vnd.google-apps.folder', content: '', modifiedTime: new Date().toISOString() };
+    google.files.set(old.id, old);
+    assert.equal(await drive().ensureFolder(), 'legacy1', 'existing folder reused');
+    google.files.delete('legacy1');
+    const made = await drive().ensureFolder();
+    assert.equal(google.files.get(made).name, 'Vellum Sync', 'new setups get the new name');
+  } finally {
+    google.close();
+  }
+});
