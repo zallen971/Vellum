@@ -30,8 +30,8 @@ def rounded_mask(size, box, radius, scale=4):
 
 def desktop_icon(size=1024, fill=824 / 1024):
     """The tile with transparent corners. `fill` is the share of the canvas the
-    tile covers: macOS icons leave Apple's margin (824 of 1024); Windows and
-    Linux icons fill nearly the whole square, like other apps there."""
+    tile covers: 824 of 1024 is Apple's standard margin; the desktop icons use
+    nearly the whole square instead, so Vellum looks large on every system."""
     cx, cy = (TILE[0] + TILE[2]) / 2, (TILE[1] + TILE[3]) / 2
     half = (TILE[2] - TILE[0]) / 2 / fill
     crop = (round(cx - half), round(cy - half), round(cx + half), round(cy + half))
@@ -77,9 +77,8 @@ def out(*parts):
     return p
 
 
-desktop_icon(1024).save(out('build', 'icon.png'))  # macOS
-full = desktop_icon(1024, fill=0.96)  # Windows and Linux
-full.save(out('build', 'icon-linux.png'))
+full = desktop_icon(1024, fill=0.96)  # macOS, Windows and Linux
+full.save(out('build', 'icon.png'))
 ico_sizes = [(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64), (128, 128), (256, 256)]
 # Bitmap frames: some Windows surfaces (the taskbar among them) can fail on PNG-compressed small icons.
 full.save(out('build', 'icon.ico'), format='ICO', sizes=ico_sizes, bitmap_format='bmp')
