@@ -79,6 +79,15 @@ async function boot() {
   const cap = window.Capacitor;
   const platform = cap && cap.getPlatform ? cap.getPlatform() : 'web';
   const test = window.NOTEAPP_DEV ? new URLSearchParams(location.search).get('google') : null;
+  const nativeHttp = platform === 'ios' ? cap.Plugins?.CapacitorHttp : null;
+  // Patched fetch sends GETs through a WKWebView URL-scheme proxy. Use the
+  // native HTTP plugin directly so reads and writes both go through URLSession.
+  const driveFetch = nativeHttp && (async (url, { method, headers, body }) => {
+    const { status, data, headers: responseHeaders } = await nativeHttp.request({ url, method, headers, data: body });
+    const noBody = [204, 205, 304].includes(status);
+    const text = typeof data === 'string' ? data : JSON.stringify(data);
+    return new Response(noBody ? null : text, { status, headers: responseHeaders });
+  });
 
   const sync = new SyncManager({
     getStore: () => store,
@@ -91,6 +100,7 @@ async function boot() {
     saveState: (state) => kvSet('sync-state', state),
     onStatus: (status) => emit('drive:status', status),
     onLocalChange: () => emit('data:changed'),
+    fetch: driveFetch,
     bases: test ? { authBase: test, apiBase: test } : {},
   });
 

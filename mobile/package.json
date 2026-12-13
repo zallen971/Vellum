@@ -8,8 +8,10 @@
     "build:dev": "node build.js --dev",
     "sync": "node build.js && cap sync",
     "android": "node build.js && cap sync android && cap open android",
-    "ios": "node scripts/ios-signing.js && node build.js && cap sync ios && cap open ios",
-    "ios:run": "node scripts/ios-signing.js && node build.js && cap sync ios && cap run ios",
+    "ios": "node scripts/ios-signing.js && npm run ios:prepare && cap open ios",
+    "ios:prepare": "node build.js && cap sync ios",
+    "ios:build": "bash scripts/ios-build.sh",
+    "ios:run": "node scripts/ios-signing.js && npm run ios:prepare && cap run ios",
     "ios:signing": "node scripts/ios-signing.js"
   },
   "dependencies": {

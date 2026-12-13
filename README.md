@@ -123,9 +123,10 @@ notes.
 
 ### iPhone
 
-Each release includes `Note-App-<version>-iOS-unsigned.ipa`. iPhones only run
-apps signed for that phone, so the file is signed with your own Apple ID as
-it is installed:
+If a release has `Note-App-<version>-iOS-unsigned.ipa`, you can sign it with
+your Apple ID during installation. Release `v1.3.0` has no iPhone download.
+If you have a Mac, you can install directly with Xcode using the instructions
+below.
 
 1. On a Mac or Windows PC, install [Sideloadly](https://sideloadly.io) or
    [AltStore](https://altstore.io).
@@ -147,8 +148,10 @@ Installing a newer `.ipa` the same way keeps your notes.
 If you have a Mac, building it yourself is the most direct route, and lets you
 run your own changes.
 
-You need: a Mac with a current Xcode (from the App Store), Node.js 22 or
-later, your Apple ID, and a cable for the iPhone.
+You need a Mac with Xcode 26 or later, Node.js 22 or later, an iPhone running
+iOS 15 or later, your Apple ID, and a cable for the first connection. Open
+Xcode once to finish installing its components and select it under **Xcode →
+Settings → Locations → Command Line Tools**.
 
 1. Get the code and open the project. Only the `mobile` folder needs its
    packages installed:
@@ -156,12 +159,13 @@ later, your Apple ID, and a cable for the iPhone.
    ```bash
    git clone https://github.com/zallen971/Note-App.git
    cd Note-App/mobile
-   npm install
+   npm ci
    npm run ios
    ```
 
    `npm run ios` gives the app an ID unique to you (Apple will not reuse an
-   ID someone else registered), builds it, and opens it in Xcode.
+   ID someone else registered), prepares the web assets, and opens the
+   project in Xcode. Xcode builds and signs the app when you press **Run**.
 2. First time only: in Xcode open **Xcode → Settings → Accounts**, click
    **+**, and sign in with your Apple ID.
 3. In the left column click **App** (blue icon), then the **App** target, then
@@ -185,7 +189,7 @@ A paid Apple Developer membership makes it last a year.
 cd Note-App
 git pull
 cd mobile
-npm install
+npm ci
 npm run ios
 ```
 
@@ -206,6 +210,12 @@ iPhone once the team is set (step 3, or
 
 Your app ID and team are saved in `mobile/ios/App/Signing.local.xcconfig`,
 which is not committed to git.
+
+To make the same unsigned iPhone package that GitHub Actions builds, run
+`npm run ios:build` from `mobile/` after `npm ci`. The output is
+`mobile/build/Note-App-<version>-iOS-unsigned.ipa` relative to the repository
+root. Use the sideloading instructions above to sign that file, or press
+**Run** in Xcode to install directly without an IPA.
 
 ### Foldables and tablets
 

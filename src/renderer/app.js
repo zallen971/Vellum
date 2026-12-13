@@ -255,11 +255,52 @@ wide.addEventListener('change', () => {
     openNote(state.notes[0].id);
   }
 });
-$('btn-back').addEventListener('click', async () => {
+async function backToList() {
   await save();
   setPane('list');
-});
+}
+$('btn-back').addEventListener('click', backToList);
 $('btn-new-m').addEventListener('click', () => newNote());
+
+if (isMobile && window.Capacitor?.getPlatform() === 'ios') {
+  document.body.classList.add('ios');
+  const settings = $('settings');
+  const closeSettings = () => settings.close('close');
+  function backAction() {
+    if (settings.open) return closeSettings;
+    const pane = document.body.dataset.pane;
+    if (pane === 'menu') return closeMenu;
+    if (pane === 'editor' && !wide.matches) return backToList;
+  }
+
+  let swipe;
+  document.addEventListener('touchstart', (e) => {
+    swipe = null;
+    if (e.touches.length !== 1 || e.target.closest('input, textarea, select, .ql-toolbar')) return;
+    const { clientX, clientY } = e.touches[0];
+    const action = backAction();
+    if (action && clientX <= 28) swipe = { x: clientX, y: clientY, action };
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!swipe) return;
+    const { clientX, clientY } = e.touches[0];
+    const dx = clientX - swipe.x;
+    const dy = Math.abs(clientY - swipe.y);
+    if (dy >= 12 && dy >= dx) swipe = null;
+    else if (dx >= 12 && dx > 1.5 * dy && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchend', (e) => {
+    const start = swipe;
+    swipe = null;
+    if (!start || start.action !== backAction()) return;
+    const { clientX, clientY } = e.changedTouches[0];
+    const dx = clientX - start.x;
+    if (dx < 65 || dx <= 1.5 * Math.abs(clientY - start.y)) return;
+    if (e.cancelable) e.preventDefault();
+    start.action();
+  }, { passive: false });
+  document.addEventListener('touchcancel', () => { swipe = null; }, { passive: true });
+}
 
 $('filters').addEventListener('click', (e) => {
   const btn = e.target.closest('button');

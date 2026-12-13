@@ -178,6 +178,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: mobile/package-lock.json
 
       # Only mobile/ is installed, as on your Mac: the phone app must not need
       # the desktop app's dependencies.
@@ -190,8 +191,7 @@ jobs:
         working-directory: mobile
         run: |
           node scripts/ios-signing.js --team ABCDE12345 --bundle-id com.noteapp.citest
-          node build.js
-          npx cap sync ios
+          npm run ios:prepare
           for c in Debug Release; do
             settings=$(xcodebuild -project ios/App/App.xcodeproj -target App -configuration $c -showBuildSettings)
             echo "$settings" | grep -E '^ *(PRODUCT_BUNDLE_IDENTIFIER|DEVELOPMENT_TEAM|CODE_SIGN_STYLE) = '
@@ -211,34 +211,14 @@ jobs:
       # the README). Signing here would need an Apple Developer account.
       - name: Build the iOS app
         working-directory: mobile
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          node build.js
-          npx cap sync ios
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' -archivePath build/App.xcarchive \
-            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive | tail -25
-          mkdir -p ipa/Payload
-          cp -R build/App.xcarchive/Products/Applications/App.app ipa/Payload/
-          (cd ipa && zip -qry "../Note-App-$VERSION-iOS-unsigned.ipa" Payload)
-          ls -la *.ipa
-
-      - name: Check the app bundle
-        working-directory: mobile
-        run: |
-          APP=ipa/Payload/App.app
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily' "$APP/Info.plist"
-          test -f "$APP/public/index.html"
-          test -f "$APP/public/api.js"
+        run: npm run ios:build
 
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.release == ''
         with:
           name: Note-App-iOS
           retention-days: 5
-          path: mobile/*.ipa
+          path: mobile/build/*-iOS-unsigned.ipa
           if-no-files-found: error
 
       - name: Attach the iOS app to the release
@@ -248,4 +228,4 @@ jobs:
           tag_name: ${{ inputs.release || github.ref_name }}
           target_commitish: ${{ github.sha }}
           name: Note App ${{ inputs.release || github.ref_name }}
-          files: mobile/*.ipa
+          files: mobile/build/*-iOS-unsigned.ipa

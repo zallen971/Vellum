@@ -139,7 +139,7 @@ class GoogleDrive {
         body,
       });
     } catch {
-      throw new DriveError('Could not reach Google Drive. Check your internet connection.', 'network', 0);
+      throw new DriveError(`The Google Drive request failed (${method}). Tap Sync now to retry.`, 'network', 0);
     }
     if (res.status === 401) {
       this.accessToken = '';
