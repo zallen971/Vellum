@@ -1,6 +1,6 @@
 # Note App
 
-A notes app for Windows and macOS that records your Zoom and Microsoft Teams
+A notes app for Windows, macOS and Linux that records your Zoom and Microsoft Teams
 meetings and turns them into transcribed, searchable notes, with companion
 apps for iPhone and Android. Transcription runs on your own computer; meeting
 audio is never uploaded. Notes sync between your devices through your own
@@ -54,6 +54,7 @@ Download the latest installer from the
 | Windows 10 or 11 | `Note-App-Setup-<version>.exe` |
 | Mac with Apple Silicon (M1 or later) | `Note-App-<version>-arm64.dmg` |
 | Mac with an Intel processor | `Note-App-<version>-x64.dmg` |
+| Linux (64-bit Intel/AMD) | `Note-App-<version>-x86_64.AppImage` |
 
 The builds are not signed with a paid developer certificate, so the first
 launch needs one extra step:
@@ -62,6 +63,11 @@ launch needs one extra step:
   **More info → Run anyway**.
 - **macOS** — after dragging the app to Applications, open it once, then go to
   **System Settings → Privacy & Security** and click **Open Anyway**.
+- **Linux** — make the file runnable and start it:
+  `chmod +x Note-App-*.AppImage && ./Note-App-*.AppImage`. On Ubuntu 22.04
+  and later, AppImages need `sudo apt install libfuse2` (Ubuntu 24.04:
+  `libfuse2t64`). Capturing computer audio needs PulseAudio or PipeWire,
+  which most desktops use.
 
 ### First run
 
@@ -365,9 +371,13 @@ and `NOTEAPP_TEST_WAV` (a speech recording) to also exercise live
 transcription, with the recording standing in for the microphone.
 
 To publish a release, open the repository's **Actions** tab, choose **Build →
-Run workflow**, and enter a tag such as `v1.2.1`. The workflow builds and tests
-the installers on Windows and macOS, then attaches them to a new GitHub
-Release.
+Run workflow**, and enter a tag such as `v1.4.1`. The workflow builds and tests
+the installers for Windows, macOS, Linux, Android and iOS, then attaches them
+to a new GitHub Release.
+
+Builds run automatically only for `main`, to save Actions minutes. A build
+started by hand without a tag keeps its installers as downloadable files for
+5 days.
 
 ### How it is built
 

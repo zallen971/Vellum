@@ -1,8 +1,10 @@
 name: Build
 
+# Builds use Actions minutes (macOS minutes count 10x), so they run for main,
+# for releases and when started by hand, not for every branch push.
 on:
   push:
-    branches: ['**']
+    branches: [main]
     tags: ['v*']
     paths-ignore: ['**.md']
   workflow_dispatch:
@@ -31,6 +33,11 @@ jobs:
             os: macos-latest
             build: npx electron-builder --mac --arm64 --x64 --publish never
             app: dist/mac-arm64/Note App.app/Contents/MacOS/Note App
+          - name: Linux
+            os: ubuntu-latest
+            build: npx electron-builder --linux --x64 --publish never
+            app: dist/linux-unpacked/note-app
+            display: xvfb-run -a
     defaults:
       run:
         shell: bash
@@ -43,6 +50,13 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      - name: Install a virtual display and Electron's libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+          npx playwright install-deps chromium
 
       # The macOS build covers Intel Macs too, which need their own speech library.
       - name: Add Intel speech library (macOS)
@@ -66,14 +80,20 @@ jobs:
           export NOTEAPP_TEST_MODELS="$PWD/smoke/models"
           export NOTEAPP_TEST_WAV="$PWD/smoke/sherpa-onnx-whisper-tiny.en/test_wavs/1.wav"
           export NOTEAPP_TEST_APP="$PWD/${{ matrix.app }}"
-          node tests/e2e.js
+          ${{ matrix.display }} node tests/e2e.js
 
+      # Build files count against the account's Actions storage, so they are
+      # kept only for hand-started test builds, and only briefly. Releases
+      # keep their installers on the release itself.
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.release == ''
         with:
           name: Note-App-${{ matrix.name }}
+          retention-days: 5
           path: |
             dist/*.exe
             dist/*.dmg
+            dist/*.AppImage
           if-no-files-found: error
 
       - name: Attach installers to the release
@@ -90,6 +110,7 @@ jobs:
             dist/*.exe.blockmap
             dist/latest.yml
             dist/*.dmg
+            dist/*.AppImage
 
   android:
     name: Android
@@ -128,8 +149,10 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "../Note-App-$(node -p "require('../package.json').version").apk"
 
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.release == ''
         with:
           name: Note-App-Android
+          retention-days: 5
           path: mobile/*.apk
           if-no-files-found: error
 
@@ -211,8 +234,10 @@ jobs:
           test -f "$APP/public/api.js"
 
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.release == ''
         with:
           name: Note-App-iOS
+          retention-days: 5
           path: mobile/*.ipa
           if-no-files-found: error
 

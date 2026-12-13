@@ -83,7 +83,10 @@
       "target": [
         "AppImage"
       ],
-      "category": "Office"
+      "category": "Office",
+      "artifactName": "Note-App-${version}-${arch}.${ext}",
+      "icon": "build/icon.png",
+      "synopsis": "Notes with on-device meeting transcription"
     },
     "publish": [
       {
