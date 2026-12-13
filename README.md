@@ -265,6 +265,21 @@ are typing in stays open, and folding shows the note you were reading. Where
 the system reports the position of the fold, the split between list and note
 is placed on it.
 
+On the **iPhone Duo** the app also follows Apple's guidance for the device:
+
+| iPhone Duo | What Vellum does |
+| --- | --- |
+| Closed (outer display) | The top bar moves down the side by the camera, like the system's own bars: Menu or Back at the top, then New and Record |
+| Open, flat | Note list and note side by side, bars on top |
+| Half-folded like a book | The list ends at the fold and the note starts after it; the slide-over menu and messages stay on one side |
+| Half-folded like a laptop | The note stays above the fold and its transcript (or Ask) goes below it |
+| Cameras | Buttons move out from under a camera that covers part of the screen |
+
+The phone tells the app where the fold and cameras are through Apple's
+`ReservedRegion` API, which needs **Xcode 27.1 or newer** to build. With an
+older Xcode the app still builds and works, but without these iPhone Duo
+adjustments (the plain foldable layout above still applies).
+
 ### Working on the phone apps
 
 ```bash

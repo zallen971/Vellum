@@ -152,3 +152,89 @@ body.mobile #rec-sources { display: none; }
 body.mobile #btn-record-m { display: flex; align-items: center; gap: 6px; }
 body.mobile #btn-record-m.recording { border-color: var(--rec); color: var(--rec); font-weight: 600; }
 body.mobile #btn-record-m.recording .dot { animation: pulse 1.2s ease-in-out infinite; }
+
+/* ------------------------------------------------------------------
+   iPhone Duo. app.js sets these classes from what the phone reports
+   (NoteDisplayPlugin.swift); other phones never get them.
+     fold-v      partly folded like a book: the fold runs top to bottom
+     fold-h      partly folded like a laptop: the fold runs across
+     side-bars   outer display: the top bar moves to the camera's side
+   --fold-start/--fold-end (left and right edges of the fold) and
+   --fold-top/--fold-bottom are in web pixels from the top-left corner.
+   ------------------------------------------------------------------ */
+
+/* Buttons stay clear of a camera that covers part of a bar. */
+body.mobile .topbar {
+  padding-top: calc(8px + var(--cover-top, 0px));
+  padding-left: calc(10px + var(--cover-left, 0px));
+  padding-right: calc(10px + var(--cover-right, 0px));
+}
+body.mobile #note-header { padding-right: calc(14px + var(--cover-right, 0px)); }
+
+/* Book: the list ends where the fold starts and the note starts where it ends. */
+@media (min-width: 600px) and (max-width: 1023px) {
+  body.mobile.fold-v #app {
+    padding-left: 0;
+    padding-right: 0;
+    grid-template-columns: var(--fold-start) minmax(0, 1fr);
+    column-gap: calc(var(--fold-end) - var(--fold-start));
+  }
+  body.mobile.fold-v #list-pane { border-right: none; padding-left: env(safe-area-inset-left); }
+  body.mobile.fold-v #editor-pane { padding-right: env(safe-area-inset-right); }
+  body.mobile.fold-v #sidebar { width: var(--fold-start); }
+  /* Messages pop up on the note's side of the fold, not across it. */
+  body.mobile.fold-v #toasts { left: calc(var(--fold-end) + 16px); right: calc(16px + env(safe-area-inset-right)); width: auto; transform: none; }
+}
+
+/* Laptop: the note stays above the fold and its transcript (or Ask) goes
+   below it, so neither runs across. Without a transcript nothing moves. */
+body.mobile.fold-h #editor-pane:has(#transcript:not([hidden])) {
+  height: var(--fold-top);
+  padding-bottom: 0;
+}
+body.mobile.fold-h #transcript:not([hidden]) {
+  position: fixed; z-index: 5;
+  top: var(--fold-bottom); bottom: 0; left: var(--editor-left, 0px); right: 0;
+  max-height: none;
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Outer display: the bar runs down the side of the screen, by the camera,
+   with navigation at the top, then New and Record, then the rest. */
+@media (max-width: 599px) {
+  body.mobile.side-bars #list-pane,
+  body.mobile.side-bars #editor-pane {
+    position: relative;
+    padding-left: calc(env(safe-area-inset-left) + 76px);
+  }
+  body.mobile.side-bars .topbar.mobile-only {
+    position: absolute;
+    top: env(safe-area-inset-top); bottom: env(safe-area-inset-bottom);
+    left: env(safe-area-inset-left);
+    width: 76px; min-height: 0;
+    flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 8px;
+    padding: calc(8px + var(--cover-top, 0px)) 6px 10px;
+    border-right: 1px solid var(--border);
+  }
+  body.mobile.side-bars-right #list-pane,
+  body.mobile.side-bars-right #editor-pane {
+    padding-left: env(safe-area-inset-left);
+    padding-right: calc(env(safe-area-inset-right) + 76px);
+  }
+  body.mobile.side-bars-right .topbar.mobile-only {
+    left: auto; right: env(safe-area-inset-right);
+    border-right: none; border-left: 1px solid var(--border);
+  }
+  body.mobile.side-bars .topbar button {
+    white-space: normal; text-align: center; justify-content: center;
+    padding: 8px 2px; font-size: 14px;
+  }
+  body.mobile.side-bars .topbar-actions { flex-direction: column; align-items: stretch; gap: 8px; }
+  body.mobile.side-bars #btn-new-m { order: -1; }
+  body.mobile.side-bars #pane-title {
+    order: 99; margin-top: auto; align-self: center;
+    writing-mode: vertical-rl; transform: rotate(180deg);
+    max-height: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+}

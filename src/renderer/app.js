@@ -17,7 +17,9 @@ function setPane(name) {
   if (!isMobile) return;
   if (name !== 'menu') contentPane = name;
   document.body.dataset.pane = name;
+  afterLayoutChange();
 }
+let afterLayoutChange = () => {};
 const closeMenu = () => setPane(contentPane);
 
 const state = {
@@ -305,6 +307,99 @@ if (isMobile && window.Capacitor?.getPlatform() === 'ios') {
     start.action();
   }, { passive: false });
   document.addEventListener('touchcancel', () => { swipe = null; }, { passive: true });
+}
+
+// ------------------------------------------------- iPhone Duo: fold and cameras
+// The phone reports where the hardware reserves parts of the screen (see
+// NoteDisplayPlugin.swift): the fold of the inner display while it is partly
+// folded, and the front cameras. mobile.css then
+//   - splits the list and the note exactly at a fold that runs top to bottom
+//     (held like a book), and puts the transcript below a fold that runs
+//     across (set down like a laptop), so nothing straddles the crease;
+//   - on the outer display, moves the top bar to the side, next to the
+//     camera, where iPhone Duo puts its own bars;
+//   - keeps bar buttons clear of a camera that covers part of the screen.
+// Phones that report nothing keep the usual layout.
+if (isMobile && api.display) {
+  const body = document.body;
+  const rootStyle = document.documentElement.style;
+  const px = (n) => `${Math.max(0, Math.round(n))}px`;
+  let regions = null;
+
+  // The safe-area insets, which the system already keeps content out of.
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;'
+    + 'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  body.append(probe);
+  const insets = () => {
+    const cs = getComputedStyle(probe);
+    return { top: parseFloat(cs.paddingTop) || 0, left: parseFloat(cs.paddingLeft) || 0 };
+  };
+  const overlaps = (a, b) => a.x < b.right && a.x + a.width > b.left && a.y < b.bottom && a.y + a.height > b.top;
+
+  function layout() {
+    const r = regions && regions.supported ? regions : null;
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const folds = (r && r.division) || [];
+    const covers = ((r && r.occlusion) || []).filter((c) => c.active);
+    // There is no direct way to ask which display is in use. The inner
+    // display has a fold (even while flat); the outer one has a camera in a
+    // corner rather than the Dynamic Island in the middle of an edge.
+    const corner = covers.find((c) => {
+      const cx = (c.x + c.width / 2) / W;
+      const cy = (c.y + c.height / 2) / H;
+      return (cx < 0.3 || cx > 0.7) && (cy < 0.3 || cy > 0.7);
+    });
+    const inner = folds.length > 0;
+    const outer = !inner && !!corner;
+    const fold = folds.find((f) => f.active);
+    const foldV = !!fold && fold.height >= fold.width;
+    body.classList.toggle('duo-inner', inner);
+    body.classList.toggle('duo-outer', outer);
+    body.classList.toggle('fold-v', foldV);
+    body.classList.toggle('fold-h', !!fold && !foldV);
+    if (fold) {
+      rootStyle.setProperty('--fold-start', px(fold.x));
+      rootStyle.setProperty('--fold-end', px(fold.x + fold.width));
+      rootStyle.setProperty('--fold-top', px(fold.y));
+      rootStyle.setProperty('--fold-bottom', px(fold.y + fold.height));
+    }
+    // Side bars on the outer display, where one pane shows at a time. When
+    // two panes show, each keeps its bar above it.
+    const side = outer && !wide.matches;
+    body.classList.toggle('side-bars', side);
+    body.classList.toggle('side-bars-right', side && corner.x + corner.width / 2 > W / 2);
+
+    const editorPane = $('editor-pane');
+    rootStyle.setProperty('--editor-left', px(editorPane.getBoundingClientRect().left));
+
+    // Bars and headers that a camera covers make room for it.
+    const inset = insets();
+    for (const el of document.querySelectorAll('.topbar, #note-header')) {
+      for (const k of ['--cover-top', '--cover-left', '--cover-right']) el.style.removeProperty(k);
+      const box = el.getBoundingClientRect();
+      if (!box.width || !box.height) continue;
+      for (const c of covers.filter((cv) => overlaps(cv, box))) {
+        if (side && el.classList.contains('topbar')) {
+          el.style.setProperty('--cover-top', px(c.y + c.height - Math.max(box.top, inset.top)));
+        } else if (c.x + c.width / 2 < box.left + box.width / 2) {
+          el.style.setProperty('--cover-left', px(c.x + c.width - Math.max(box.left, inset.left)));
+        } else {
+          el.style.setProperty('--cover-right', px(box.right - c.x));
+        }
+      }
+    }
+  }
+
+  let queued = false;
+  afterLayoutChange = () => {
+    if (queued || !regions) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; layout(); });
+  };
+  api.display.onRegions((data) => { regions = data; afterLayoutChange(); });
+  window.addEventListener('resize', () => afterLayoutChange());
 }
 
 $('filters').addEventListener('click', (e) => {

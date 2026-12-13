@@ -5,5 +5,6 @@ import UIKit
 class NoteAppViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(NoteSpeechPlugin())
+        bridge?.registerPluginInstance(NoteDisplayPlugin())
     }
 }

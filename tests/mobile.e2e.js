@@ -425,6 +425,127 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   }
   await fold.close();
 
+  // ---- iPhone Duo: the phone reports its fold and cameras (NoteDisplay
+  // plugin) and the layout steers clear of them.
+  const duo = await browser.newContext({ viewport: FOLDED, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  await duo.addInitScript(() => {
+    const plugin = (extra) => ({
+      listeners: {},
+      emit(event, data) { for (const fn of this.listeners[event] || []) fn(data); },
+      async addListener(event, fn) {
+        (this.listeners[event] = this.listeners[event] || []).push(fn);
+        return { remove: async () => {} };
+      },
+      ...extra,
+    });
+    window.Capacitor = {
+      getPlatform: () => 'ios',
+      Plugins: {
+        NoteDisplay: plugin({ async getRegions() { return { supported: false }; } }),
+        NoteSpeech: plugin({
+          async start() {
+            setTimeout(() => this.emit('segment', { start: 1, duration: 2, text: 'Folded like a laptop.' }), 200);
+            return { onDevice: true };
+          },
+          async stop() { return {}; },
+        }),
+      },
+    };
+  });
+  const p3 = await duo.newPage();
+  p3.on('pageerror', (e) => errors.push(String(e)));
+  p3.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  p3.on('dialog', (d) => d.accept());
+  const dbox = (sel) => p3.locator(sel).boundingBox();
+  const dshot = (name) => process.env.NOTEAPP_TEST_SHOTS && p3.screenshot({ path: path.join(process.env.NOTEAPP_TEST_SHOTS, name) });
+  const report = async (size, division, occlusion) => {
+    await p3.setViewportSize(size);
+    await p3.evaluate((r) => window.Capacitor.Plugins.NoteDisplay.emit('regions', r),
+      { supported: true, width: size.width, height: size.height, division, occlusion });
+    await p3.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  };
+  await p3.goto(url);
+  await p3.waitForSelector('body[data-pane=list]');
+  assert.equal(await p3.evaluate(() => document.body.classList.contains('side-bars')), false, 'nothing reported: usual layout');
+
+  // outer display, camera in the top-left corner: the bar runs down that side
+  const camera = { x: 12, y: 12, width: 44, height: 44, active: true };
+  await report(FOLDED, [], [camera]);
+  assert.equal(await p3.evaluate(() => document.body.className.includes('side-bars')), true);
+  let bar = await dbox('#list-pane .topbar');
+  assert.ok(bar.x < 2 && bar.width <= 80 && bar.height > FOLDED.height / 2, 'a bar down the left side');
+  const menu = await dbox('#btn-menu');
+  const add = await dbox('#btn-new-m');
+  assert.ok(menu.y >= camera.y + camera.height, 'the first button sits below the camera');
+  assert.ok(add.y > menu.y && Math.abs(add.x - menu.x) < 8, 'Menu, then New, top to bottom');
+  assert.ok((await dbox('#search')).x >= bar.x + bar.width, 'search is beside the bar, not under it');
+  await p3.click('#btn-record-m');
+  await p3.waitForSelector('body[data-pane=editor]');
+  await p3.waitForSelector('#transcript-body .seg:has-text("Folded like a laptop.")');
+  await p3.click('#rec-stop');
+  await p3.waitForSelector('#rec-bar', { state: 'hidden' });
+  bar = await dbox('#editor-topbar');
+  assert.ok(bar.x < 2 && bar.width <= 80, 'the note has its bar on the side too');
+  assert.ok((await dbox('#title')).x >= bar.x + bar.width);
+  await dshot('duo-1-outer.png');
+
+  // the same with the camera on the right
+  await report(FOLDED, [], [{ ...camera, x: FOLDED.width - 56 }]);
+  bar = await dbox('#editor-topbar');
+  assert.ok(bar.x + bar.width > FOLDED.width - 2, 'bar on the right, by the camera');
+  const title = await dbox('#title');
+  assert.ok(title.x + title.width <= bar.x + 1);
+
+  // open and flat: inner display, list beside the note, bars on top
+  const TURNED = UNFOLDED_TURNED;
+  const bookFold = { x: TURNED.width / 2 - 2, y: 0, width: 4, height: TURNED.height };
+  await report(TURNED, [{ ...bookFold, active: false }], []);
+  assert.equal(await p3.evaluate(() => document.body.className.includes('side-bars')), false);
+  assert.equal(await p3.evaluate(() => document.body.classList.contains('fold-v')), false, 'fully open: no fold to avoid');
+  assert.equal(await p3.locator('#list-pane').isVisible(), true);
+
+  // partly folded like a book: the split sits exactly on the fold
+  await report(TURNED, [{ ...bookFold, active: true }], []);
+  const listBox = await dbox('#list-pane');
+  let note = await dbox('#editor-pane');
+  assert.ok(Math.abs(listBox.x + listBox.width - bookFold.x) <= 1, `list ends at the fold (${listBox.x + listBox.width})`);
+  assert.ok(Math.abs(note.x - (bookFold.x + bookFold.width)) <= 1, `note starts after the fold (${note.x})`);
+  await p3.click('#btn-menu');
+  const menuPane = await dbox('#sidebar');
+  assert.ok(menuPane.x + menuPane.width <= bookFold.x + 1, 'the slide-over menu stays on one side');
+  await p3.mouse.click(TURNED.width - 40, TURNED.height / 2);
+  await p3.evaluate(() => {
+    const t = document.createElement('div');
+    t.className = 'toast'; t.textContent = 'Saved'; t.id = 'fold-toast';
+    document.getElementById('toasts').append(t);
+  });
+  const toastBox = await dbox('#fold-toast');
+  assert.ok(toastBox.x >= bookFold.x + bookFold.width, 'messages stay on one side of the fold');
+  await p3.evaluate(() => document.getElementById('fold-toast').remove());
+  await dshot('duo-2-book.png');
+
+  // partly folded like a laptop: the note above the fold, its transcript below
+  const laptopFold = { x: 0, y: UNFOLDED.height / 2 - 2, width: UNFOLDED.width, height: 4, active: true };
+  await report(UNFOLDED, [laptopFold], []);
+  note = await dbox('#editor-pane');
+  const transcript = await dbox('#transcript');
+  assert.ok(note.y + note.height <= laptopFold.y + 1, `note ends above the fold (${note.y + note.height})`);
+  assert.ok(transcript.y >= laptopFold.y + laptopFold.height - 1, `transcript starts below it (${transcript.y})`);
+  assert.ok(Math.abs(transcript.x - note.x) <= 1 && transcript.y + transcript.height <= UNFOLDED.height + 1);
+  assert.equal(await p3.locator('#transcript-body .seg').count(), 1);
+  await dshot('duo-3-laptop.png');
+
+  // opened flat again: back to the usual layout
+  await report(UNFOLDED, [{ ...laptopFold, active: false }], []);
+  note = await dbox('#editor-pane');
+  assert.ok(note.height > UNFOLDED.height - 2, 'the note uses the full height again');
+  for (const size of [FOLDED, UNFOLDED, TURNED]) {
+    await report(size, [], [camera]);
+    const over = await p3.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(over <= 1, `page wider than the screen at ${size.width}x${size.height}`);
+  }
+  await duo.close();
+
   assert.deepEqual(errors, []);
   await browser.close();
   site.close();

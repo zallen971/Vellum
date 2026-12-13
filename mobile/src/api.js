@@ -161,6 +161,17 @@ async function boot() {
     terms: parseVocabulary(settings.vocabulary).terms,
   });
 
+  // ---- parts of the screen the hardware reserves: the iPhone Duo's fold and
+  // its front cameras (the NoteDisplay plugin in ios/App/App).
+  const displayPlugin = platform === 'ios' && cap.Plugins && cap.Plugins.NoteDisplay;
+  const display = {
+    onRegions(fn) {
+      if (!displayPlugin) return;
+      displayPlugin.addListener('regions', fn);
+      displayPlugin.getRegions().then(fn, () => {});
+    },
+  };
+
   // ---- recording in-person meetings with Apple's on-device speech recognition
   // (the NoteSpeech plugin in ios/App/App). Android has no such plugin yet.
   const speech = platform === 'ios' && cap.Plugins && cap.Plugins.NoteSpeech;
@@ -355,6 +366,7 @@ async function boot() {
         return !!secret.claudeKey;
       },
     },
+    display,
     models: { list: async () => [], install: unavailable, cancel: nothing, remove: unavailable, onProgress: never },
     rec: speech ? recorder : { start: unavailable, stop: nothing, state: async () => ({ active: false, noteId: null }), sendAudio: () => {}, onSegments: never, onError: never },
     meeting: { detect: async () => ({ zoomMeeting: false, zoomRunning: false, teamsRunning: false }), onDetected: never, onState: never },

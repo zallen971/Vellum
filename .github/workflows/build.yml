@@ -180,6 +180,22 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
+      # The newest released Xcode on the runner. iPhone Duo's fold and camera
+      # support (NoteDisplayPlugin.swift) is only compiled in with the iOS 27.1
+      # SDK or newer; with an older Xcode the app builds without it.
+      - name: Use the newest Xcode
+        run: |
+          newest=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1 || true)
+          if [ -n "$newest" ]; then sudo xcode-select -s "$newest"; fi
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $sdk"
+          if printf '27.1\n%s\n' "$sdk" | sort -V -C; then
+            echo "iPhone Duo fold and camera support: compiled in"
+          else
+            echo "::warning::iOS SDK $sdk is older than 27.1, so iPhone Duo fold and camera support is left out of this build"
+          fi
+
       # Only mobile/ is installed, as on your Mac: the phone app must not need
       # the desktop app's dependencies.
       - run: npm ci
