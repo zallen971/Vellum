@@ -30,6 +30,9 @@ esbuild.buildSync({
   minify: !dev,
   define: { 'window.NOTEAPP_DEV': String(dev), 'window.NOTEAPP_VERSION': JSON.stringify(version) },
   outfile: path.join(out, 'api.js'),
+  // Shared code outside mobile/ (src/shared) uses libraries installed here;
+  // the desktop app's packages are not installed when building the phone apps.
+  nodePaths: [path.join(__dirname, 'node_modules')],
 });
 
 const connect = `https://oauth2.googleapis.com https://www.googleapis.com https://api.anthropic.com${dev ? ' http://127.0.0.1:* http://localhost:*' : ''}`;
