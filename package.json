@@ -20,6 +20,7 @@
   "bugs": {
     "url": "https://github.com/zallen971/Vellum/issues"
   },
+  "desktopName": "vellum.desktop",
   "homepage": "https://github.com/zallen971/Vellum#readme",
   "devDependencies": {
     "electron": "^45.3.2",
@@ -79,10 +80,17 @@
       "allowToChangeInstallationDirectory": true,
       "artifactName": "Vellum-Setup-${version}.${ext}"
     },
+    "deb": {
+      "packageName": "vellum"
+    },
     "linux": {
       "target": [
-        "AppImage"
+        "AppImage",
+        "deb"
       ],
+      "syncDesktopName": true,
+      "maintainer": "Vellum <https://github.com/zallen971/Vellum>",
+      "icon": "build/icons",
       "category": "Office",
       "artifactName": "Vellum-${version}-${arch}.${ext}",
       "synopsis": "Notes with on-device meeting transcription",

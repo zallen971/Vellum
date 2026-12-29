@@ -94,6 +94,7 @@ jobs:
             dist/*.exe
             dist/*.dmg
             dist/*.AppImage
+            dist/*.deb
           if-no-files-found: error
 
       - name: Attach installers to the release
@@ -111,6 +112,7 @@ jobs:
             dist/latest.yml
             dist/*.dmg
             dist/*.AppImage
+            dist/*.deb
 
   android:
     name: Android

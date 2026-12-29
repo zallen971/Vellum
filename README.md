@@ -70,7 +70,8 @@ Download the latest installer from the
 | Windows 10 or 11 | `Vellum-Setup-<version>.exe` |
 | Mac with Apple Silicon (M1 or later) | `Vellum-<version>-arm64.dmg` |
 | Mac with an Intel processor | `Vellum-<version>-x64.dmg` |
-| Linux (64-bit Intel/AMD) | `Vellum-<version>-x86_64.AppImage` |
+| Linux Mint, Ubuntu, Debian (64-bit) | `Vellum-<version>-amd64.deb` |
+| Other Linux (64-bit Intel/AMD) | `Vellum-<version>-x86_64.AppImage` |
 
 The builds are not signed with a paid developer certificate, so the first
 launch needs one extra step:
@@ -79,7 +80,10 @@ launch needs one extra step:
   **More info → Run anyway**.
 - **macOS** — after dragging the app to Applications, open it once, then go to
   **System Settings → Privacy & Security** and click **Open Anyway**.
-- **Linux** — make the file runnable and start it:
+- **Linux Mint, Ubuntu, Debian** — double-click the `.deb` to install it
+  with the Software Installer, or run `sudo apt install ./Vellum-*-amd64.deb`.
+  Vellum then appears in the app menu. Remove it with `sudo apt remove vellum`.
+- **Other Linux** — make the AppImage runnable and start it:
   `chmod +x Vellum-*.AppImage && ./Vellum-*.AppImage`. On Ubuntu 22.04
   and later, AppImages need `sudo apt install libfuse2` (Ubuntu 24.04:
   `libfuse2t64`). Capturing computer audio needs PulseAudio or PipeWire,

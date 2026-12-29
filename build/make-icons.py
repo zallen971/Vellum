@@ -84,6 +84,8 @@ ico_sizes = [(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64
 full.save(out('build', 'icon.ico'), format='ICO', sizes=ico_sizes, bitmap_format='bmp')
 full.save(out('src', 'assets', 'icon.ico'), format='ICO', sizes=ico_sizes, bitmap_format='bmp')
 full.resize((256, 256), Image.LANCZOS).save(out('src', 'assets', 'icon.png'))
+for s in (16, 32, 48, 64, 128, 256, 512):  # Linux menus and taskbars look icons up by these sizes
+    full.resize((s, s), Image.LANCZOS).save(out('build', 'icons', f'{s}x{s}.png'))
 desktop_icon(1024, fill=1.0).resize((32, 32), Image.LANCZOS).save(out('src', 'assets', 'tray.png'))
 tray_template(22).save(out('src', 'assets', 'trayTemplate.png'))
 tray_template(44).save(out('src', 'assets', 'trayTemplate@2x.png'))
