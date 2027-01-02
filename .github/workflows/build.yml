@@ -74,7 +74,10 @@ jobs:
           APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
-        run: ${{ matrix.build }} ${APPLE_TEAM_ID:+-c.mac.identity=$APPLE_TEAM_ID -c.forceCodeSigning=true}
+        run: |
+          # electron-builder takes an empty CSC_LINK for a file name.
+          [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
+          ${{ matrix.build }} ${APPLE_TEAM_ID:+-c.mac.identity=$APPLE_TEAM_ID -c.forceCodeSigning=true}
 
       - name: Check that macOS accepts the signed app
         if: runner.os == 'macOS'
