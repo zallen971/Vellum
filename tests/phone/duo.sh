@@ -35,4 +35,7 @@ for state in off on; do
   xcrun simctl io "$id" screenshot "shots/power-$state.png"
 done
 tail -n +"$((before + 1))" <(grep TOUR shots/log.txt) | cut -c1-1800
+for f in shots/*.png; do # small copies in the log
+  sips -Z 640 -s format jpeg -s formatOptions 60 "$f" --out /tmp/p.jpg > /dev/null && echo "PIC $(basename "$f" .png) $(base64 -i /tmp/p.jpg | tr -d '\n')"
+done
 grep -q 'TOUR READY' shots/log.txt

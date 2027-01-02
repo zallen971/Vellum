@@ -31,6 +31,7 @@ jobs:
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build | tail -25
       - run: bash tests/phone/duo.sh
+        timeout-minutes: 12
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: duo-pictures, path: shots, retention-days: 3 }
@@ -51,6 +52,7 @@ jobs:
           bash tests/phone/prepare.sh
           cd mobile && npx cap sync android && cd android && ./gradlew assembleDebug --no-daemon -q
       - run: bash tests/phone/android.sh
+        timeout-minutes: 12
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-pictures, path: shots, retention-days: 3 }
