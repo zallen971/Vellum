@@ -244,6 +244,58 @@ class NoteCore {
     return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  // ---- links: [[Title of a note]] in a note's text
+
+  /** Titles are compared without case, extra spaces or square brackets. */
+  static linkKey(title) {
+    return String(title || '').replace(/[[\]\s]+/g, ' ').trim().toLowerCase();
+  }
+
+  static linksIn(text) {
+    return [...new Set([...String(text || '').matchAll(/\[\[([^[\]]{1,300})\]\]/g)].map((m) => m[1]))];
+  }
+
+  /**
+   * All notes outside Trash, and every link: { from, name, to }. `to` is null
+   * when no note has that title. If several do, the last edited one is meant.
+   */
+  graph() {
+    const live = [...this.notes.values()].filter((n) => !n.trashed).sort((a, b) => a.updatedAt - b.updatedAt);
+    const byTitle = new Map(live.map((n) => [NoteCore.linkKey(n.title), n.id]));
+    byTitle.delete('');
+    const links = [];
+    for (const n of this.notes.values()) {
+      for (const name of NoteCore.linksIn(n.text)) {
+        const to = byTitle.get(NoteCore.linkKey(name)) || null;
+        if (to !== n.id) links.push({ from: n.id, name, to });
+      }
+    }
+    return { nodes: live.reverse().map((n) => ({ id: n.id, title: n.title, color: COLORS.includes(n.color) ? n.color : '' })), links };
+  }
+
+  /** After note `id` was renamed: points the links in other notes at its new title. */
+  renameLinks(id, from, to) {
+    const old = NoteCore.linkKey(from);
+    const title = String(to || '').replace(/[[\]\s]+/g, ' ').trim();
+    if (!old || !title) return;
+    // Another note still has the old title, so the links may mean that one.
+    if ([...this.notes.values()].some((n) => n.id !== id && !n.trashed && NoteCore.linkKey(n.title) === old)) return;
+    const change = (text) => String(text || '').replace(/\[\[([^[\]]{1,300})\]\]/g, (all, name) => (NoteCore.linkKey(name) === old ? `[[${title}]]` : all));
+    for (const { id: other, text } of [...this.notes.values()]) {
+      if (other === id || change(text) === text) continue;
+      const n = this._fresh(other);
+      if (!n) continue;
+      const patch = { text: change(n.text) };
+      if (n.content && Array.isArray(n.content.ops)) {
+        patch.content = { ...n.content, ops: n.content.ops.map((op) => (typeof op.insert === 'string' ? { ...op, insert: change(op.insert) } : op)) };
+      }
+      if (n.canvas) {
+        patch.canvas = { ...n.canvas, elements: n.canvas.elements.map((el) => (el.type === 'text' ? { ...el, text: change(el.text), originalText: change(el.originalText) } : el)) };
+      }
+      this.update(other, patch, { touch: false });
+    }
+  }
+
   // ---- folders (a flat list; a note is in at most one folder)
 
   validFolder(id) {

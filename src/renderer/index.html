@@ -21,6 +21,7 @@
       <button data-filter="pinned">Pinned</button>
       <button data-filter="trash">Trash</button>
     </nav>
+    <button id="btn-graph" class="nav-btn">Graph</button>
     <div class="section-head"><span>Folders</span></div>
     <nav id="folders" aria-label="Folders"></nav>
     <button id="btn-new-folder" class="link">+ New folder</button>
@@ -98,7 +99,8 @@
       </header>
       <div id="note-meta" class="muted small"></div>
       <div id="tag-row"><span id="tag-chips"></span><input id="tag-input" type="text" placeholder="Add label" maxlength="30" spellcheck="false" aria-label="Add label"></div>
-      <div id="editor-wrap"><div id="editor"></div></div>
+      <div id="link-row" hidden></div>
+      <div id="editor-wrap"><div id="editor"></div><ul id="link-menu" role="listbox" aria-label="Notes to link to" hidden></ul></div>
       <div id="canvas" hidden></div>
       <section id="transcript" hidden>
         <header>
@@ -226,6 +228,14 @@
   </div>
 </dialog>
 
+<dialog id="graph" aria-label="Graph of linked notes">
+  <form method="dialog" class="dialog-head">
+    <h2>Graph</h2>
+    <button class="link" value="close">Done</button>
+  </form>
+  <p id="graph-hint" class="muted small"></p>
+  <svg id="graph-svg"></svg>
+</dialog>
 <dialog id="export-menu" aria-label="Share note">
   <form method="dialog">
     <h2>Share note as</h2>

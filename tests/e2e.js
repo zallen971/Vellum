@@ -162,6 +162,62 @@ const path = require('path');
   await page.click('[data-filter=all]');
   assert.deepEqual(requests, [], 'the canvas loads nothing from the internet');
 
+  // ---- links: pick from the menu, follow, back-link, rename, create a missing note, graph
+  for (const title of ['Kitchen plan', 'Paint colors']) {
+    await page.fill('#capture-text', title);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(`#note-list .name:text-is("${title}")`);
+  }
+  await card('Kitchen plan').locator('.name').click();
+  await page.click('.ql-editor');
+  await page.keyboard.type('Walls: [[pai');
+  await page.waitForSelector('#link-menu li:has-text("Paint colors")');
+  await shot('link-menu.png');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(' and [[Tiles]]');
+  await page.waitForSelector('#link-row .chip:has-text("Paint colors")');
+  const text = () => page.evaluate(() => document.querySelector('.ql-editor').innerText.trim());
+  assert.equal(await text(), 'Walls: [[Paint colors]] and [[Tiles]]');
+  const clickText = async (word) => {
+    const at = await page.evaluate((w) => {
+      const node = document.createTreeWalker(document.querySelector('.ql-editor'), NodeFilter.SHOW_TEXT).nextNode();
+      const r = new Range();
+      r.setStart(node, node.data.indexOf(w));
+      r.setEnd(node, node.data.indexOf(w) + w.length);
+      const b = r.getBoundingClientRect();
+      return [b.x + b.width / 2, b.y + b.height / 2];
+    }, word);
+    await page.mouse.click(...at);
+  };
+  const opened = (title) => page.waitForFunction((t) => document.querySelector('#title').value === t, title);
+  await shot('links.png');
+  await clickText('Paint');
+  await opened('Paint colors');
+  await page.fill('#title', 'Wall colors');
+  await page.click('#link-row .chip:has-text("Kitchen plan")'); // "Linked from"
+  await opened('Kitchen plan');
+  await page.waitForFunction(() => document.querySelector('.ql-editor').innerText.includes('[[Wall colors]]'), null, { timeout: 5000 });
+  await clickText('Tiles');
+  await page.click('.toast button:has-text("Create it")');
+  await opened('Tiles');
+  await page.click('#btn-graph');
+  await page.waitForSelector('#graph-svg .current');
+  assert.equal(await page.locator('#graph-svg .node').count(), 3);
+  assert.equal(await page.locator('#graph-svg line').count(), 2);
+  await shot('graph.png');
+  await page.locator('#graph-svg .node[aria-label^="Kitchen plan, 2 linked"]').click();
+  await opened('Kitchen plan');
+  assert.equal(await page.locator('#graph').isVisible(), false);
+  await page.click('#btn-back');
+  for (let left = 2; left >= 0; left--) {
+    await page.locator('#note-list [data-act=trash]').first().click();
+    await count(left);
+  }
+  await page.click('[data-filter=trash]');
+  await page.click('#btn-empty-trash');
+  await count(0);
+  await page.click('[data-filter=all]');
+
   // ---- the list beside the note; the choice is remembered
   await page.click('#btn-layout');
   await page.reload();

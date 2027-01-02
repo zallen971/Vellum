@@ -16,6 +16,9 @@ Google Drive.
 - Canvas notes for diagrams, wireframes and sketches, drawn with
   [Excalidraw](https://github.com/excalidraw/excalidraw), with a picture of the
   drawing on the card. The words on a canvas are included in search.
+- Links between notes: type `[[` and pick a note. Each note shows what it links to
+  and what links to it, renaming a note updates the links, and **Graph** shows all
+  notes and their links as a map.
 - Folders and labels, Trash with Undo, and instant search across notes, labels and
   transcripts.
 - Export a note to PDF, Word, Markdown or plain text, and a canvas as a picture too.
@@ -134,7 +137,7 @@ AI features.
 
 | | iPhone | Android | Computer |
 | --- | --- | --- | --- |
-| Notes, canvases, board, folders, labels, pictures, search | Yes | Yes | Yes |
+| Notes, canvases, links, graph, board, folders, labels, pictures, search | Yes | Yes | Yes |
 | Read and correct meeting transcripts | Yes | Yes | Yes |
 | Sync through Google Drive | Yes | Yes | Yes |
 | AI summaries and questions (with a Claude API key) | Yes | Yes | Yes |

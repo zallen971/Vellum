@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('api', {
     update: invoke('notes:update'),
     remove: invoke('notes:delete'),
     emptyTrash: invoke('notes:emptyTrash'),
+    graph: invoke('notes:graph'),
+    renameLinks: invoke('notes:renameLinks'),
     exportFile: invoke('notes:export'),
     editSegment: invoke('notes:editSegment'),
     deleteAudio: invoke('notes:deleteAudio'),

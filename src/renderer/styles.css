@@ -98,8 +98,8 @@ body.mac .drag-strip { height: 34px; }
 .link.danger:hover { color: var(--danger); }
 .link.on { color: var(--accent); font-weight: 600; }
 #filters { display: flex; flex-direction: column; gap: 1px; margin-top: 10px; }
-#filters button { text-align: left; border: none; background: none; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
-#filters button:hover { background: var(--bg-hover); }
+#filters button, .nav-btn { text-align: left; border: none; background: none; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+#filters button:hover, .nav-btn:hover { background: var(--bg-hover); }
 #filters button.active { background: var(--bg-active); font-weight: 600; }
 .section-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 2px; padding-left: 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
 #btn-new-folder { text-align: left; padding: 6px 8px; flex: none; }
@@ -121,6 +121,18 @@ body.mac .drag-strip { height: 34px; }
 .chip .x:hover { color: var(--danger); }
 #tag-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 24px 8px; }
 #tag-chips { display: contents; }
+#link-row { display: flex; align-items: center; gap: 4px; padding: 0 24px 8px; overflow-x: auto; flex: none; }
+#link-row span { flex: none; margin-right: 2px; }
+#link-row .chip + span { margin-left: 8px; }
+#link-row .chip { flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+::highlight(notelink) { color: var(--accent); text-decoration: underline; }
+::highlight(missinglink) { color: var(--muted); text-decoration: underline dashed; }
+#link-menu { position: absolute; z-index: 6; margin: 0; padding: 4px; list-style: none; width: max-content; max-width: min(320px, 90%); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18); }
+#link-menu li { padding: 7px 10px; border-radius: 6px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#link-menu li:hover { background: var(--bg-hover); }
+#link-menu li[aria-selected=true] { background: var(--bg-active); }
+.ql-snow.ql-toolbar button.ql-notelink { width: auto; font: 600 12px/18px "Hanken Grotesk", system-ui, sans-serif; color: var(--muted); white-space: nowrap; }
+.ql-snow.ql-toolbar button.ql-notelink:hover { color: var(--accent); }
 #tag-input { border: 1px solid transparent; background: transparent; outline: none; font-size: 12px; padding: 2px 6px; border-radius: 10px; width: 90px; color: var(--text); }
 #tag-input:focus { border-color: var(--accent); }
 #tag-input::placeholder { color: var(--muted); }
@@ -240,7 +252,7 @@ body.board:not(.mobile) #note-list { padding: 2px 24px 24px; }
 #title { flex: 1; min-width: 0; border: 1px solid transparent; background: transparent; font-size: 22px; font-weight: 680; letter-spacing: -0.015em; outline: none; padding: 2px 4px; margin-left: -5px; border-radius: 6px; }
 .actions { display: flex; gap: 2px; flex: none; }
 #note-meta { padding: 2px 24px 8px; }
-#editor-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#editor-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #canvas { flex: 1; min-height: 240px; border-top: 1px solid var(--border); }
 #canvas > div { height: 100%; }
 /* Not in Vellum: shape libraries and web pages come from the internet. */
@@ -276,6 +288,24 @@ body.board:not(.mobile) #note-list { padding: 2px 24px 24px; }
 dialog { border: 1px solid var(--border); border-radius: 12px; padding: 0; background: var(--bg); color: var(--text); width: min(600px, 92vw); max-height: 86vh; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
 dialog::backdrop { background: rgba(0,0,0,.35); }
 dialog[open] { display: flex; flex-direction: column; }
+body:not(.mobile) #graph { width: calc(100vw - 48px); max-width: none; height: calc(100vh - 48px); max-height: none; }
+#graph-hint { margin: 0; padding: 10px 20px 0; }
+#graph-hint:empty { display: none; }
+#graph-svg { flex: 1; min-height: 0; width: 100%; background: var(--desk); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+#graph-svg line { stroke: var(--muted); stroke-opacity: .45; stroke-width: 1.5; }
+#graph-svg circle { fill: var(--accent); stroke: var(--desk); stroke-width: 2; }
+#graph-svg .alone circle { fill: var(--fold); }
+#graph-svg .hit { fill: transparent !important; stroke: none !important; }
+#graph-svg text { fill: var(--text); font-size: 13px; text-anchor: middle; }
+#graph-svg .node { cursor: pointer; outline: none; }
+#graph-svg .node:focus-visible circle, #graph-svg .current circle { stroke: var(--text); stroke-width: 2.5; }
+#graph-svg .c-lilac circle { fill: var(--lilac); stroke: var(--muted); } #graph-svg .c-butter circle { fill: var(--butter); stroke: var(--muted); }
+#graph-svg .c-mint circle { fill: var(--mint); stroke: var(--muted); } #graph-svg .c-sky circle { fill: var(--sky); stroke: var(--muted); }
+#graph-svg .c-rose circle { fill: var(--rose); stroke: var(--muted); }
+#graph-svg.crowded .alone text, #graph-svg.far text { display: none; }
+#graph-svg .near text { display: inline !important; }
+#graph-svg.focused .node:not(.near), #graph-svg.focused line:not(.near) { opacity: .2; }
+#graph-svg line.near { stroke: var(--accent); stroke-opacity: 1; }
 .dialog-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--border); flex: none; }
 .dialog-head h2 { margin: 0; font-size: 16px; }
 .dialog-body { padding: 4px 20px 20px; overflow-y: auto; }

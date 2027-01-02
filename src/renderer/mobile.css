@@ -54,7 +54,10 @@ body.mobile #title { flex: 1 0 100%; font-size: 22px; margin-left: -4px; }
 body.mobile .actions { margin-left: -6px; flex-wrap: wrap; }
 body.mobile .actions .link { padding: 8px; font-size: 15px; }
 body.mobile #folder-select { font-size: 15px; padding: 6px; max-width: 170px; }
-body.mobile #note-meta, body.mobile #tag-row { padding-left: 16px; padding-right: 16px; }
+body.mobile .nav-btn { padding: 12px 10px; font-size: 16px; }
+body.mobile #link-menu li { padding: 11px 12px; }
+body.mobile .ql-snow.ql-toolbar button.ql-notelink { width: auto; vertical-align: top; line-height: 22px; }
+body.mobile #note-meta, body.mobile #link-row, body.mobile #tag-row { padding-left: 16px; padding-right: 16px; }
 body.mobile #tag-input { font-size: 16px; width: 110px; }
 body.mobile .ql-toolbar.ql-snow { padding: 4px 8px; white-space: nowrap; overflow-x: auto; }
 body.mobile .ql-toolbar.ql-snow .ql-formats { margin-right: 6px; float: none; display: inline-block; }

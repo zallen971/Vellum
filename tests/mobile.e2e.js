@@ -272,6 +272,22 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await page.click('#note-list li:has-text("Budget review") .name');
   assert.equal(await visible('#canvas'), false);
 
+  // the toolbar's [[ ]] button and the graph, by touch
+  await page.click('.ql-editor');
+  await page.keyboard.press('Control+End');
+  await page.click('.ql-notelink');
+  await page.tap('#link-menu li:has-text("Phone sketch")');
+  await page.waitForSelector('#link-row .chip:has-text("Phone sketch")');
+  await shot('mobile-links.png');
+  await page.click('#btn-back');
+  await page.click('#btn-menu');
+  await page.click('#btn-graph');
+  await page.waitForSelector('#graph-svg line');
+  await shot('mobile-graph.png');
+  await page.locator('#graph-svg .node[aria-label^="Budget review"]').tap();
+  await page.waitForSelector('body[data-pane=editor]');
+  assert.equal(await page.inputValue('#title'), 'Budget review');
+
   // edit it on the phone -> reaches the desktop; the phone's own note too
   await page.click('.ql-editor');
   await page.keyboard.press('Control+End');

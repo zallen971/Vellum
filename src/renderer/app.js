@@ -1,4 +1,5 @@
 import { Recorder } from './recorder.js';
+import { drawGraph } from './graph.js';
 import { noteToMarkdown, noteToText, transcriptToText, setChecked, formatTime, summaryToDelta, speakerName } from './delta-md.js';
 
 // On phones the back end starts asynchronously; the desktop provides it at once.
@@ -90,13 +91,13 @@ const quill = new window.Quill('#editor', {
   theme: 'snow',
   placeholder: 'Start writing…',
   modules: {
-    toolbar: [
+    toolbar: { handlers: { notelink: startLink }, container: [
       [{ header: [1, 2, 3, false] }],
       ['bold', 'italic', 'underline', 'strike'],
       [{ list: 'ordered' }, { list: 'bullet' }, { list: 'check' }],
-      ['blockquote', 'code-block', 'link', 'image'],
+      ['blockquote', 'code-block', 'link', 'notelink', 'image'],
       ['clean'],
-    ],
+    ] },
   },
 });
 
@@ -196,6 +197,7 @@ async function saveNow() {
     // Drawn after the save, so closing the app never waits for the picture.
     if (drawing) await api.notes.update(id, { thumb: await drawing.thumb() }).catch(() => {});
     await refreshList();
+    await refreshLinks();
   } catch (err) {
     state.dirty = true;
     toast(`Could not save the note: ${errorText(err)}`, { error: true });
@@ -203,6 +205,202 @@ async function saveNow() {
     saving = null;
   }
 }
+
+// -------------------------------------------------------------------- links
+
+// [[Title]] in a note's text links to the note with that title. The text is
+// left as typed; the browser only colors it, where it supports that.
+const highlights = window.Highlight && CSS.highlights
+  ? { notelink: new Highlight(), missinglink: new Highlight() }
+  : null;
+if (highlights) for (const [name, h] of Object.entries(highlights)) CSS.highlights.set(name, h);
+let links = []; // the open note's links: { name, to }
+let linkRanges = []; // where they are on screen: { name, range }
+
+/** The editor's text with one character per picture, so positions match the editor's. */
+const editorText = () => quill.getContents().ops.map((op) => (typeof op.insert === 'string' ? op.insert : '\uFFFC')).join('');
+
+function markLinks() {
+  linkRanges = [];
+  if (!state.note || state.note.kind === 'canvas') return;
+  for (const m of editorText().matchAll(/\[\[([^[\]\n]{1,300})\]\]/g)) {
+    const [start, a] = quill.getLeaf(m.index + 1);
+    const [end, b] = quill.getLeaf(m.index + m[0].length);
+    if (!start || !end || start.domNode.nodeType !== 3 || end.domNode.nodeType !== 3) continue;
+    const range = new Range();
+    range.setStart(start.domNode, Math.max(0, a - 1));
+    range.setEnd(end.domNode, b);
+    linkRanges.push({ name: m[1], range });
+  }
+  if (!highlights) return;
+  highlights.notelink.clear();
+  highlights.missinglink.clear();
+  for (const { name, range } of linkRanges) {
+    const known = links.find((l) => l.name === name);
+    highlights[known && !known.to ? 'missinglink' : 'notelink'].add(range);
+  }
+}
+
+async function refreshLinks() {
+  const note = state.note;
+  if (!note) return;
+  const graph = await api.notes.graph();
+  if (state.note !== note) return;
+  const titles = new Map(graph.nodes.map((n) => [n.id, n.title || 'Untitled']));
+  links = graph.links.filter((l) => l.from === note.id);
+  const from = [...new Set(graph.links.filter((l) => l.to === note.id && titles.has(l.from)).map((l) => l.from))];
+  const row = $('link-row');
+  row.textContent = '';
+  const group = (label, ids) => {
+    if (!ids.length) return;
+    const head = document.createElement('span');
+    head.className = 'muted small';
+    head.textContent = label;
+    row.appendChild(head);
+    for (const id of ids) {
+      const chip = document.createElement('button');
+      chip.className = 'chip';
+      chip.textContent = titles.get(id);
+      chip.onclick = () => openNote(id);
+      row.appendChild(chip);
+    }
+  };
+  group('Links to', [...new Set(links.filter((l) => l.to).map((l) => l.to))]);
+  group('Linked from', from);
+  row.hidden = !row.childNodes.length;
+  markLinks();
+}
+
+/** When the open note has a new title, links to it in other notes follow. */
+async function relink() {
+  const note = state.note;
+  const from = state.linkTitle;
+  if (!note || !note.title || note.title === from) return;
+  state.linkTitle = note.title;
+  await api.notes.renameLinks(note.id, from, note.title);
+}
+$('title').addEventListener('change', async () => {
+  await save();
+  await relink();
+  await refreshList();
+});
+
+function linkAt(e) {
+  return linkRanges.find(({ range }) => [...range.getClientRects()].some((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom));
+}
+quill.root.addEventListener('mousemove', (e) => { quill.root.style.cursor = linkAt(e) ? 'pointer' : ''; });
+quill.root.addEventListener('click', async (e) => {
+  const hit = linkAt(e);
+  if (!hit || !getSelection().isCollapsed) return; // selecting text is not a click on the link
+  await save();
+  await refreshLinks();
+  const link = links.find((l) => l.name === hit.name);
+  if (link && link.to) openNote(link.to);
+  else if (link) toast(`There is no note named "${hit.name}".`, { ms: 7000, action: { label: 'Create it', run: () => newNote({ title: hit.name }) } });
+});
+
+// Typing [[ offers the notes to link to.
+let linkMenu = null; // { start, items, at }
+function closeLinkMenu() {
+  linkMenu = null;
+  $('link-menu').hidden = true;
+}
+
+async function offerLinks() {
+  const range = quill.getSelection();
+  const typed = range && !range.length && /\[\[([^[\]\n]{0,80})$/.exec(editorText().slice(0, range.index));
+  if (!typed) return closeLinkMenu();
+  const { nodes } = await api.notes.graph();
+  const now = quill.getSelection();
+  if (!now || now.index !== range.index) return; // typing went on meanwhile
+  const query = typed[1].trim().toLowerCase();
+  const starts = (n) => n.title.toLowerCase().startsWith(query);
+  const items = nodes
+    .filter((n) => n.title && n.id !== state.note.id && n.title.toLowerCase().includes(query))
+    .sort((a, b) => starts(b) - starts(a))
+    .slice(0, 8);
+  if (!items.length) return closeLinkMenu();
+  linkMenu = { start: range.index - typed[1].length, length: typed[1].length, items, at: 0 };
+  renderLinkMenu();
+}
+
+function renderLinkMenu() {
+  const menu = $('link-menu');
+  menu.replaceChildren(...linkMenu.items.map((n, i) => {
+    const li = document.createElement('li');
+    li.setAttribute('role', 'option');
+    li.setAttribute('aria-selected', String(i === linkMenu.at));
+    li.textContent = n.title;
+    // Not "click": the editor must keep its cursor.
+    li.onpointerdown = (e) => {
+      e.preventDefault();
+      pickLink(n);
+    };
+    return li;
+  }));
+  menu.hidden = false;
+  const spot = quill.getBounds(linkMenu.start);
+  const wrap = $('editor-wrap').getBoundingClientRect();
+  const box = quill.container.getBoundingClientRect();
+  const below = box.top - wrap.top + spot.bottom + 4;
+  menu.style.left = `${Math.max(8, Math.min(spot.left, wrap.width - menu.offsetWidth - 8))}px`;
+  menu.style.top = `${below + menu.offsetHeight > wrap.height ? Math.max(0, below - menu.offsetHeight - spot.height - 8) : below}px`;
+}
+
+function pickLink(n) {
+  const { start, length } = linkMenu;
+  const title = n.title.replace(/[[\]\s]+/g, ' ').trim();
+  const closed = editorText().startsWith(']]', start + length);
+  closeLinkMenu();
+  quill.deleteText(start, length, 'user');
+  quill.insertText(start, closed ? title : `${title}]]`, 'user');
+  quill.setSelection(start + title.length + 2, 0, 'user');
+}
+
+/** The toolbar's [[ ]] button; on phones the brackets are hard to reach on the keyboard. */
+function startLink() {
+  const range = quill.getSelection(true);
+  quill.insertText(range.index, '[[', 'user');
+  quill.setSelection(range.index + 2, 0, 'user');
+  offerLinks();
+}
+Object.assign(document.querySelector('.ql-notelink'), { textContent: '[[ ]]', title: 'Link to a note' });
+document.querySelector('.ql-notelink').setAttribute('aria-label', 'Link to a note');
+
+quill.on('text-change', (delta, old, source) => {
+  if (!state.loading) markLinks();
+  if (source === 'user') offerLinks();
+});
+quill.on('selection-change', () => linkMenu && offerLinks());
+// Before the editor sees the key, so Enter picks a note instead of starting a new line.
+$('editor-wrap').addEventListener('keydown', (e) => {
+  if (!linkMenu || e.isComposing) return;
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (step) {
+    linkMenu.at = (linkMenu.at + step + linkMenu.items.length) % linkMenu.items.length;
+    renderLinkMenu();
+  } else if (e.key === 'Enter' || e.key === 'Tab') pickLink(linkMenu.items[linkMenu.at]);
+  else if (e.key === 'Escape') closeLinkMenu();
+  else return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+
+$('btn-graph').addEventListener('click', async () => {
+  await save();
+  const graph = await api.notes.graph();
+  $('graph').showModal();
+  const linked = graph.links.some((l) => l.to);
+  $('graph-hint').textContent = linked ? '' : 'No notes are linked yet. Type [[ in a note to link it to another one.';
+  drawGraph($('graph-svg'), graph, {
+    current: state.note && state.note.id,
+    onOpen: (id) => {
+      $('graph').close();
+      if (isOpen(id)) setPane('editor');
+      else openNote(id);
+    },
+  });
+});
 
 // ------------------------------------------------------------------- canvas
 
@@ -559,7 +757,9 @@ if (isMobile && window.Capacitor?.getPlatform() === 'ios') {
   document.body.classList.add('ios');
   const settings = $('settings');
   const closeSettings = () => settings.close('close');
+  const closeGraph = () => $('graph').close();
   function backAction() {
+    if ($('graph').open) return closeGraph;
     if (settings.open) return closeSettings;
     const pane = document.body.dataset.pane;
     if (pane === 'menu') return closeMenu;
@@ -574,8 +774,8 @@ if (isMobile && window.Capacitor?.getPlatform() === 'ios') {
     // open, and the editor's sideways-scrolling toolbar. A swipe from the edge
     // over any other field still goes back, as iOS's own back gesture does.
     // On a canvas the same movement draws.
-    const field = e.target.closest('input, textarea, select, .ql-toolbar, #canvas');
-    if (field && (field === document.activeElement || field.matches('select, .ql-toolbar, #canvas'))) return;
+    const field = e.target.closest('input, textarea, select, .ql-toolbar, #canvas, #graph-svg');
+    if (field && (field === document.activeElement || field.matches('select, .ql-toolbar, #canvas, #graph-svg'))) return;
     const { clientX, clientY } = e.touches[0];
     const action = backAction();
     if (action && clientX <= 28) swipe = { x: clientX, y: clientY, action };
@@ -927,7 +1127,10 @@ async function openNote(id, { focus = false } = {}) {
 }
 
 function showNote(note) {
+  relink().catch(() => {});
   state.note = note;
+  state.linkTitle = note ? note.title : '';
+  closeLinkMenu();
   state.dirty = false;
   document.body.classList.toggle('note-open', !!note);
   $('empty-state').hidden = !!note;
@@ -951,6 +1154,7 @@ function showNote(note) {
   renderFolderSelect();
   $('btn-delete').textContent = readOnly ? 'Delete forever' : 'Delete';
   renderNoteTags();
+  refreshLinks();
   renderMeta();
   renderTranscript();
   renderAsk();
@@ -1203,7 +1407,7 @@ async function createNote({ title = '', ...rest } = {}) {
 }
 
 async function refreshAll() {
-  await Promise.all([refreshFolders(), refreshTags()]);
+  await Promise.all([refreshFolders(), refreshTags(), refreshLinks()]);
   await refreshList();
 }
 
@@ -1854,7 +2058,8 @@ api.data.onChanged(async () => {
   const fresh = await api.notes.get(state.note.id);
   if (!fresh) showNote(null);
   else if ((fresh.rev || '') !== (state.note.rev || '') || (fresh.transcript || []).length !== (state.note.transcript || []).length) showNote(fresh);
-  else Object.assign(state.note, { pinned: fresh.pinned, folderId: fresh.folderId, tags: fresh.tags, updatedAt: fresh.updatedAt });
+  else refreshLinks();
+  if (fresh && state.note && state.note.id === fresh.id) Object.assign(state.note, { pinned: fresh.pinned, folderId: fresh.folderId, tags: fresh.tags, updatedAt: fresh.updatedAt });
 });
 
 // New versions are downloaded in the background; the button then restarts into them.

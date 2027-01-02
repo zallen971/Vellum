@@ -657,3 +657,44 @@ test('updates on macOS: the right file is downloaded and checked', async () => {
   assert.deepEqual(fs.readdirSync(dir), [], 'a damaged file is not kept');
   await assert.rejects(run('v1.10.0', null), /verified/);
 });
+
+test('links between notes: resolving, renaming, graph', async () => {
+  const store = new NoteStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'noteapp-')), 'notes'));
+  const write = (title, text) => {
+    const { id } = store.create({ title });
+    store.update(id, { content: { ops: [{ insert: `${text}\n` }] }, text });
+    return id;
+  };
+  const plan = write('Kitchen plan', 'See [[Paint]] and [[Nowhere]], and [[kitchen  PLAN]] itself');
+  const paint = write('Paint', 'Back to [[Kitchen plan]] $& [not a link] [[]]');
+  const bin = write('Old', '[[Paint]]');
+  store.update(bin, { trashed: true });
+  const named = (g) => g.links.filter((l) => l.from !== bin).map((l) => [l.from, l.name, l.to]);
+  assert.deepEqual(named(store.graph()).sort(), [[plan, 'Paint', paint], [plan, 'Nowhere', null], [paint, 'Kitchen plan', plan]].sort());
+  assert.deepEqual(store.graph().nodes.map((n) => n.id).sort(), [plan, paint].sort(), 'Trash is left out');
+
+  const before = store.get(paint);
+  const { updatedAt, rev } = before;
+  store.update(plan, { title: 'Kitchen [2027] $& plan' });
+  store.renameLinks(plan, 'Kitchen plan', 'Kitchen [2027] $& plan');
+  const after = store.get(paint);
+  assert.equal(after.text, 'Back to [[Kitchen 2027 $& plan]] $& [not a link] [[]]');
+  assert.equal(after.content.ops[0].insert, `${after.text}\n`);
+  assert.equal(after.updatedAt, updatedAt, 'following a rename does not reorder the board');
+  assert.notEqual(after.rev, rev);
+  assert.ok(named(store.graph()).some(([from, , to]) => from === paint && to === plan), 'the link still works');
+
+  // Two notes called "Paint": links to it may mean the other one, so they stay.
+  const second = write('Paint', '');
+  store.update(second, { title: 'Varnish' });
+  store.renameLinks(second, 'Paint', 'Varnish');
+  assert.match(store.get(plan).text, /\[\[Paint\]\]/);
+
+  const { layout } = await import('../src/renderer/graph.js');
+  const at = layout(40, [[0, 39]]);
+  const gap = (a, b) => Math.hypot(at[a].x - at[b].x, at[a].y - at[b].y);
+  assert.ok(at.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)));
+  assert.ok(gap(0, 39) < 150, 'linked notes end up close');
+  for (let i = 0; i < 40; i++) for (let j = 0; j < i; j++) assert.ok(gap(i, j) > 10, 'no two notes on one spot');
+  assert.deepEqual(layout(0, []), []);
+});

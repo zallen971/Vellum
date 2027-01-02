@@ -284,6 +284,8 @@ async function boot() {
       editSegment: changing((id, segmentId, text) => store.editSegment(id, String(segmentId), text)),
       remove: changing((id) => store.remove(id)),
       emptyTrash: changing(() => store.emptyTrash()),
+      graph: reading(() => store.graph()),
+      renameLinks: changing((id, from, to) => store.renameLinks(id, from, to)),
       exportFile: unavailable,
       /** Hands the note to the phone's share sheet as a Word, Markdown or text file. */
       shareFile: async (id, format, content = {}) => {

@@ -414,7 +414,7 @@ function handle(channel, fn) {
     if (!win || event.sender !== win.webContents) throw new Error('Unauthorized');
     const out = await fn(...args);
     // Anything that may have changed a note or folder is followed by a sync.
-    if (/^(notes|folders|ai):/.test(channel) && !/:(list|get|export)$/.test(channel)) driveSync.schedule();
+    if (/^(notes|folders|ai):/.test(channel) && !/:(list|get|graph|export)$/.test(channel)) driveSync.schedule();
     return out;
   });
 }
@@ -504,6 +504,8 @@ function registerIpc() {
     const conflict = store.takeConflicts().find((c) => c.id === id);
     return { ...NoteStore.meta(note), conflictCopyId: conflict ? conflict.copyId : null };
   });
+  handle('notes:graph', () => store.graph());
+  handle('notes:renameLinks', (id, from, to) => store.renameLinks(id, from, to));
   handle('notes:editSegment', (id, segmentId, text) => store.editSegment(id, String(segmentId), text));
   handle('notes:delete', (id) => {
     store.remove(id);
