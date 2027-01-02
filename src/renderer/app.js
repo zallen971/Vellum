@@ -62,6 +62,7 @@ function toast(message, { error = false, ms = 4500, action = null } = {}) {
     el.appendChild(btn);
   }
   $('toasts').appendChild(el);
+  if ($('toasts').childElementCount > 3) $('toasts').firstElementChild.remove(); // never a pile over the note
   setTimeout(() => el.remove(), ms);
 }
 
