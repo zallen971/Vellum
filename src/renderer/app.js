@@ -355,7 +355,7 @@ function renderCards() {
   $('folder-bar').hidden = !folder && !fullBoard();
   $('folder-actions').hidden = !folder;
   $('folder-bar-name').textContent = folder ? folder.name : viewName();
-  $('capture').hidden = layout !== 'board' || state.filter === 'trash';
+  $('capture').hidden = state.filter === 'trash';
   for (const li of ul.children) li.classList.toggle('active', !!state.note && li.dataset.id === state.note.id);
 }
 

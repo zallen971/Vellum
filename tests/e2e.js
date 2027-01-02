@@ -109,7 +109,8 @@ const path = require('path');
   // ---- the list beside the note; the choice is remembered
   await page.click('#btn-layout');
   await page.reload();
-  await page.waitForSelector('#empty-state:not([hidden])');
+  await page.waitForSelector('#list-empty:has-text("No notes yet")');
+  assert.equal(await page.locator('#empty-state').isVisible(), true);
   assert.equal(await page.locator('#capture').isVisible(), false);
 
   // create and edit notes

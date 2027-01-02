@@ -177,6 +177,7 @@ code { font: 12px ui-monospace, Consolas, Menlo, monospace; background: var(--bg
 /* board: notes as sheets with the folded corner of the app icon */
 body.board #list-pane { background: var(--desk); }
 #capture { display: flex; align-items: center; gap: 4px; margin: 2px 12px 10px; padding: 5px; border-radius: 10px; background: var(--sheet); max-width: 720px; flex: none; }
+body:not(.board) #capture { display: none; }
 #capture-text { flex: 1; min-width: 0; border: none; background: none; padding: 7px 8px; border-radius: 6px; }
 #capture-text:focus-visible, #note-list button:focus-visible, #note-list input:focus-visible, .toast button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 body.board #note-list { columns: 210px; column-gap: 14px; padding: 4px 12px 20px; }
