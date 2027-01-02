@@ -1,0 +1,58 @@
+name: Phones
+
+# Runs the phone app on a real iPhone Duo simulator and Android emulator, and
+# keeps the pictures for a few days.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['.github/workflows/phones.yml', 'tests/phone/**']
+
+permissions:
+  contents: read
+
+jobs:
+  duo:
+    name: iPhone Duo simulator
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: |
+          xcodebuild -version; xcrun --sdk iphoneos --show-sdk-version; ls /Applications | grep -i xcode
+          xcrun simctl list runtimes; xcrun simctl list devicetypes | grep -i duo; xcrun simctl list devices | grep -i duo
+          xcrun simctl help; xcrun simctl help ui; xcrun simctl help io
+          ls "$(xcode-select -p)/usr/bin" | tr '\n' ' '; ls "$(xcode-select -p)/Applications" "$(xcode-select -p)/../Applications" 2>/dev/null
+      - run: npm ci
+        working-directory: mobile
+      - run: |
+          bash tests/phone/prepare.sh
+          cd mobile && npx cap sync ios
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build | tail -25
+      - run: bash tests/phone/duo.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: duo-pictures, path: shots, retention-days: 3 }
+
+  android:
+    name: Android emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+        working-directory: mobile
+      - run: |
+          bash tests/phone/prepare.sh
+          cd mobile && npx cap sync android && cd android && ./gradlew assembleDebug --no-daemon -q
+      - run: bash tests/phone/android.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-pictures, path: shots, retention-days: 3 }
