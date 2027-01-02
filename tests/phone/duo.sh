@@ -2,6 +2,7 @@
 # Runs the test build on an iPhone Duo simulator.
 set -uo pipefail
 mkdir -p shots
+trap 'kill $(jobs -p) 2>/dev/null' EXIT
 id=$(xcrun simctl list devices available | grep -i 'iPhone Duo' | grep -oE '[0-9A-F-]{36}' | head -1)
 if [ -z "$id" ]; then
   type=$(xcrun simctl list devicetypes | grep -i duo | grep -oE 'com\.apple[^)]*' | head -1)

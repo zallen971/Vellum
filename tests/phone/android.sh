@@ -2,6 +2,7 @@
 # Runs the test build on an Android emulator, including the Back button.
 set -uo pipefail
 mkdir -p shots
+trap 'adb emu kill > /dev/null 2>&1; kill $(jobs -p) 2>/dev/null' EXIT # or the step waits for them
 sdk=${ANDROID_HOME:?}
 export PATH="$sdk/cmdline-tools/latest/bin:$sdk/platform-tools:$sdk/emulator:$PATH"
 sudo chmod 666 /dev/kvm

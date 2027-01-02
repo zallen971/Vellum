@@ -778,19 +778,27 @@ async function backToList() {
 $('btn-back').addEventListener('click', backToList);
 $('btn-new-m').addEventListener('click', () => newNote());
 
+/** What going back does now: close what is on top, then return to the list. */
+function backAction() {
+  const dialog = document.querySelector('dialog[open]');
+  if (dialog) return closeTopDialog;
+  const pane = document.body.dataset.pane;
+  if (pane === 'menu') return closeMenu;
+  if (pane === 'editor' && !wide.matches) return backToList;
+}
+const closeTopDialog = () => document.querySelector('dialog[open]').close('close');
+
+// Android's Back button or gesture (MainActivity.java). False leaves the app.
+if (isMobile) {
+  window.appBack = () => {
+    const action = backAction();
+    if (action) action();
+    return !!action;
+  };
+}
+
 if (isMobile && window.Capacitor?.getPlatform() === 'ios') {
   document.body.classList.add('ios');
-  const settings = $('settings');
-  const closeSettings = () => settings.close('close');
-  const closeGraph = () => $('graph').close();
-  function backAction() {
-    if ($('graph').open) return closeGraph;
-    if (settings.open) return closeSettings;
-    const pane = document.body.dataset.pane;
-    if (pane === 'menu') return closeMenu;
-    if (pane === 'editor' && !wide.matches) return backToList;
-  }
-
   let swipe;
   document.addEventListener('touchstart', (e) => {
     swipe = null;
