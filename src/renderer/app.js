@@ -147,7 +147,7 @@ $('title').addEventListener('input', markDirty);
 $('title').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
-    quill.focus();
+    focusBody();
   }
 });
 
@@ -158,16 +158,31 @@ function markDirty() {
   state.saveTimer = setTimeout(save, 500);
 }
 
+// One save at a time: a second one started early would carry an outdated
+// version and be mistaken for a clash with another computer.
+let saving = null;
 async function save() {
   clearTimeout(state.saveTimer);
+  while (saving) await saving;
   if (!state.dirty || !state.note) return;
+  saving = saveNow();
+  await saving;
+}
+
+async function saveNow() {
   state.dirty = false;
   const id = state.note.id;
-  const patch = {
-    title: $('title').value.trim(),
-    content: quill.getContents(),
-    text: quill.getText().trim(),
-  };
+  const drawing = canvas;
+  const patch = { title: $('title').value.trim() };
+  if (drawing) {
+    patch.canvas = drawing.scene();
+    // The words also go where a text note keeps its text, for search and for older versions of the app.
+    patch.text = drawing.text().trim();
+    patch.content = { ops: [{ insert: `${patch.text}\n` }] };
+  } else if (state.note.kind !== 'canvas') {
+    patch.content = quill.getContents();
+    patch.text = quill.getText().trim();
+  }
   const note = state.note;
   Object.assign(note, patch);
   try {
@@ -178,11 +193,59 @@ async function save() {
     if (meta.conflictCopyId) {
       toast('This note was also changed on another computer. That version was kept as a separate note.', { ms: 9000 });
     }
+    // Drawn after the save, so closing the app never waits for the picture.
+    if (drawing) await api.notes.update(id, { thumb: await drawing.thumb() }).catch(() => {});
     await refreshList();
   } catch (err) {
     state.dirty = true;
     toast(`Could not save the note: ${errorText(err)}`, { error: true });
+  } finally {
+    saving = null;
   }
+}
+
+// ------------------------------------------------------------------- canvas
+
+// The drawing surface is large, so it is loaded when the first canvas is opened.
+let canvas = null; // the open canvas, once it is on screen
+let canvasShown = Promise.resolve();
+let canvasModule = null;
+
+function loadCanvas() {
+  const css = document.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = 'vendor/canvas/canvas.css';
+  const styled = new Promise((resolve, reject) => {
+    css.onload = resolve;
+    css.onerror = () => reject(new Error('files are missing'));
+  });
+  document.head.appendChild(css);
+  return Promise.all([import('./vendor/canvas/canvas.js'), styled]).then(([module]) => module);
+}
+
+async function showCanvas(note) {
+  if (canvas) canvas.destroy();
+  canvas = null;
+  const isCanvas = !!note && note.kind === 'canvas';
+  $('editor-wrap').hidden = isCanvas;
+  $('canvas').hidden = !isCanvas;
+  $('share-png').hidden = !isCanvas;
+  if (!isCanvas) return;
+  try {
+    canvasModule = canvasModule || loadCanvas();
+    const { mountCanvas } = await canvasModule;
+    const opened = await mountCanvas($('canvas'), { scene: note.canvas, readOnly: !!note.trashed, onChange: markDirty });
+    if (state.note === note) canvas = opened;
+    else opened.destroy(); // another note was opened meanwhile
+  } catch (err) {
+    canvasModule = null;
+    toast(`The canvas could not be opened: ${errorText(err)}`, { error: true });
+  }
+}
+
+function focusBody() {
+  if (state.note && state.note.kind === 'canvas') canvasShown.then(() => canvas && canvas.focus());
+  else quill.focus();
 }
 
 // --------------------------------------------------------------------- list
@@ -193,6 +256,7 @@ async function refreshList() {
 }
 
 const COLORS = ['', 'lilac', 'butter', 'mint', 'sky', 'rose'];
+const KINDS = { meeting: 'Meeting', canvas: 'Canvas' };
 const ICONS = {
   color: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
   pin: 'M9 3h6l-1 6 3 4H7l3-4zM12 13v8',
@@ -215,6 +279,15 @@ function iconButton(act, icon, label) {
 function previewEl(n) {
   const box = document.createElement('div');
   box.className = 's';
+  if (n.kind === 'canvas') {
+    if (n.thumb) {
+      const img = document.createElement('img');
+      img.src = n.thumb;
+      img.alt = n.snippet ? `Drawing with the words: ${n.snippet}` : 'Drawing';
+      box.appendChild(img);
+    } else box.textContent = 'Empty canvas';
+    return box;
+  }
   let number = 0;
   for (const line of n.preview) {
     number = line.list === 'ordered' ? number + 1 : 0;
@@ -272,7 +345,7 @@ function cardEl(n) {
   const foot = document.createElement('div');
   foot.className = 'd';
   const when = document.createElement('span');
-  when.textContent = [n.kind === 'meeting' ? 'Meeting' : '', relativeDate(n.updatedAt)].filter(Boolean).join(' · ');
+  when.textContent = [KINDS[n.kind], relativeDate(n.updatedAt)].filter(Boolean).join(' · ');
   foot.appendChild(when);
   if (n.trashed) foot.append(iconButton('restore', 'restore', 'Restore'), iconButton('forever', 'trash', 'Delete forever'));
   else {
@@ -334,10 +407,10 @@ function renderCards() {
     }
     const s = document.createElement('div');
     s.className = 's';
-    s.textContent = n.snippet || (n.hasTranscript ? 'Transcript only' : 'No additional text');
+    s.textContent = n.snippet || (n.kind === 'canvas' ? 'Drawing' : n.hasTranscript ? 'Transcript only' : 'No additional text');
     const d = document.createElement('div');
     d.className = 'd';
-    d.textContent = [relativeDate(n.updatedAt), n.kind === 'meeting' ? 'Meeting' : '', n.pinned ? 'Pinned' : '', ...(n.tags || [])]
+    d.textContent = [relativeDate(n.updatedAt), KINDS[n.kind], n.pinned ? 'Pinned' : '', ...(n.tags || [])]
       .filter(Boolean)
       .join(' · ');
     li.append(t, s, d);
@@ -500,8 +573,9 @@ if (isMobile && window.Capacitor?.getPlatform() === 'ios') {
     // Leave alone the field being typed in (moving the cursor), lists that
     // open, and the editor's sideways-scrolling toolbar. A swipe from the edge
     // over any other field still goes back, as iOS's own back gesture does.
-    const field = e.target.closest('input, textarea, select, .ql-toolbar');
-    if (field && (field === document.activeElement || field.matches('select, .ql-toolbar'))) return;
+    // On a canvas the same movement draws.
+    const field = e.target.closest('input, textarea, select, .ql-toolbar, #canvas');
+    if (field && (field === document.activeElement || field.matches('select, .ql-toolbar, #canvas'))) return;
     const { clientX, clientY } = e.touches[0];
     const action = backAction();
     if (action && clientX <= 28) swipe = { x: clientX, y: clientY, action };
@@ -848,7 +922,8 @@ async function openNote(id, { focus = false } = {}) {
   await save();
   const note = await api.notes.get(id);
   showNote(note);
-  if (focus) (note && !note.title ? $('title') : quill).focus();
+  if (focus && note && !note.title) $('title').focus();
+  else if (focus) focusBody();
 }
 
 function showNote(note) {
@@ -860,6 +935,7 @@ function showNote(note) {
   if (note) setPane('editor');
   else if (document.body.dataset.pane === 'editor') setPane('list');
   for (const li of $('note-list').children) li.classList.toggle('active', !!note && li.dataset.id === note.id);
+  canvasShown = showCanvas(note);
   if (!note) return;
   state.loading = true;
   $('title').value = note.title || '';
@@ -1131,11 +1207,12 @@ async function refreshAll() {
   await refreshList();
 }
 
-async function newNote() {
-  showNote(await createNote());
+async function newNote(fields) {
+  showNote(await createNote(fields));
   $('title').focus();
 }
-$('btn-new').addEventListener('click', newNote);
+$('btn-new').addEventListener('click', () => newNote());
+$('btn-new-canvas').addEventListener('click', () => newNote({ kind: 'canvas' }));
 
 // "Take a note" at the top of the board.
 async function capture(fields, open) {
@@ -1146,7 +1223,7 @@ async function capture(fields, open) {
     const note = await createNote(fields(typed.trim()));
     if (!open) return;
     showNote(note);
-    quill.focus();
+    focusBody();
   } catch (err) {
     input.value = typed;
     toast(`Could not add the note: ${errorText(err)}`, { error: true });
@@ -1160,6 +1237,7 @@ $('capture').addEventListener('submit', (e) => {
 });
 $('btn-checklist').addEventListener('click', () =>
   capture((title) => ({ title, content: { ops: [{ insert: '\n', attributes: { list: 'unchecked' } }] } }), true));
+$('btn-canvas').addEventListener('click', () => capture((title) => ({ title, kind: 'canvas' }), true));
 
 // Used by both the cards and the open note.
 async function setPinned(id, pinned) {
@@ -1217,7 +1295,15 @@ async function exportNote() {
   await save();
   const note = await api.notes.get(state.note.id);
   try {
-    const content = { markdown: noteToMarkdown(note), html: quill.getSemanticHTML(), text: noteToText(note, quill.getText()) };
+    // A canvas is exported as a picture of itself, or as its words where only text fits.
+    const picture = canvas ? await canvas.png() : '';
+    if (note.kind === 'canvas' && !picture) return toast('This canvas is empty.');
+    const content = {
+      picture,
+      markdown: noteToMarkdown(note),
+      html: picture ? `<img src="${picture}">` : quill.getSemanticHTML(),
+      text: noteToText(note, picture ? note.text : quill.getText()),
+    };
     if (api.notes.shareFile) {
       // Phones: choose a format, then the system share sheet takes over.
       const menu = $('export-menu');

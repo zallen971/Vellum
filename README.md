@@ -13,9 +13,12 @@ Google Drive.
   (paste, drop, or use the toolbar button).
 - A board of note cards you can color, pin and tick items off, with a quick
   "Take a note" bar; or a compact list beside the open note
+- Canvas notes for diagrams, wireframes and sketches, drawn with
+  [Excalidraw](https://github.com/excalidraw/excalidraw), with a picture of the
+  drawing on the card. The words on a canvas are included in search.
 - Folders and labels, Trash with Undo, and instant search across notes, labels and
   transcripts.
-- Export a note to PDF, Word, Markdown or plain text.
+- Export a note to PDF, Word, Markdown or plain text, and a canvas as a picture too.
 - Notes save automatically as files on your computer.
 
 **Meetings**
@@ -125,7 +128,7 @@ AI features.
 
 | | iPhone | Android | Computer |
 | --- | --- | --- | --- |
-| Notes, board, folders, labels, pictures, search | Yes | Yes | Yes |
+| Notes, canvases, board, folders, labels, pictures, search | Yes | Yes | Yes |
 | Read and correct meeting transcripts | Yes | Yes | Yes |
 | Sync through Google Drive | Yes | Yes | Yes |
 | AI summaries and questions (with a Claude API key) | Yes | Yes | Yes |

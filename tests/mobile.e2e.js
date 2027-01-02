@@ -126,7 +126,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   };
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('console', (m) => m.type() === 'error' && errors.push(`${m.text()} ${m.location().url}`));
   page.on('dialog', (d) => d.accept());
   const shot = (name) => process.env.NOTEAPP_TEST_SHOTS && page.screenshot({ path: path.join(process.env.NOTEAPP_TEST_SHOTS, name) });
   const visible = (sel) => page.locator(sel).isVisible();
@@ -252,6 +252,26 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await page.click('#export-menu button[value=""]');
   assert.equal(await visible('#export-menu'), false, 'Cancel closes the menu');
 
+  // a canvas on the phone: draw with a finger, share it as a picture, back to its card
+  await page.click('#btn-back');
+  await page.fill('#capture-text', 'Phone sketch');
+  await page.click('#btn-canvas');
+  await page.waitForFunction(() => document.activeElement.closest('#canvas .excalidraw'));
+  await shot('mobile-canvas.png');
+  await page.keyboard.press('p');
+  const sheet = await page.locator('#canvas').boundingBox();
+  await swipe(8, sheet.y + 150, 150, 40); // from the edge, where a swipe otherwise goes back
+  await page.waitForTimeout(200);
+  assert.equal(await page.getAttribute('body', 'data-pane'), 'editor', 'drawing from the edge does not leave the canvas');
+  const sketch = await shareAs('png');
+  assert.equal(sketch.name, 'Phone sketch.png');
+  assert.equal(sketch.data.subarray(1, 4).toString(), 'PNG');
+  await page.click('#btn-back');
+  await page.waitForSelector('#note-list li:has-text("Phone sketch") .s img');
+  await shot('mobile-canvas-card.png');
+  await page.click('#note-list li:has-text("Budget review") .name');
+  assert.equal(await visible('#canvas'), false);
+
   // edit it on the phone -> reaches the desktop; the phone's own note too
   await page.click('.ql-editor');
   await page.keyboard.press('Control+End');
@@ -283,7 +303,9 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   // notes survive closing and reopening the app
   await page.reload();
   await page.waitForSelector('#note-list li:has-text("Budget review")');
-  assert.equal(await page.locator('#note-list li').count(), 2);
+  assert.equal(await page.locator('#note-list li').count(), 3);
+  const sketchOnDesk = desk.store.all().find((n) => n.title === 'Phone sketch');
+  assert.deepEqual(sketchOnDesk.canvas.elements.map((el) => el.type), ['freedraw'], 'the drawing reaches the desktop');
 
   // Settings and the overlaid menu can still be dismissed with the gesture
   // when the iPhone is unfolded and the editor and list are both on screen.
@@ -563,7 +585,8 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   }
   await duo.close();
 
-  assert.deepEqual(errors, []);
+  // Excalidraw also listens for an old event that browsers no longer offer; the app does not rely on it.
+  assert.deepEqual(errors.filter((t) => !/unload is not allowed in this document.*\/canvas\.js$/.test(t)), []);
   await browser.close();
   site.close();
   google.close();

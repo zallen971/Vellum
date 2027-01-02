@@ -615,3 +615,24 @@ test('board cards: preview lines, ticking an item, colors', async () => {
   assert.deepEqual([meta.color, meta.updatedAt, meta.rev], ['mint', updatedAt, rev], 'recolouring does not reorder the board or look like an edit');
   assert.equal(store.update(n.id, { color: 'x" onclick' }).color, '');
 });
+
+test('canvas notes: drawings are kept safe and searchable', () => {
+  const store = new NoteStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'noteapp-')), 'notes'));
+  const { id } = store.create({ title: 'Login page' });
+  const drawing = (x) => ({ elements: [{ id: 'a', type: 'rectangle', x }], files: {}, background: '#ffffff' });
+  const first = store.update(id, { kind: 'canvas', canvas: drawing(1), text: 'Sign in' }, { base: '' }).rev;
+  assert.ok(first);
+  assert.deepEqual(store.list({ query: 'sign' }).map((n) => n.id), [id]);
+
+  const { updatedAt } = store.get(id);
+  const meta = NoteStore.meta(store.update(id, { thumb: 'data:image/png;base64,AA==' }));
+  assert.deepEqual([meta.thumb, meta.rev, meta.updatedAt], ['data:image/png;base64,AA==', first, updatedAt], 'a new card picture is not an edit');
+
+  // Drawn on two computers from the same version: both drawings are kept.
+  store.update(id, { canvas: drawing(2) }, { base: first });
+  store.update(id, { canvas: drawing(3) }, { base: first });
+  const [conflict] = store.takeConflicts();
+  assert.equal(store.get(id).canvas.elements[0].x, 3);
+  assert.equal(store.get(conflict.copyId).canvas.elements[0].x, 2);
+  assert.equal(NoteStore.same(store.get(id), store.get(conflict.copyId)), false);
+});

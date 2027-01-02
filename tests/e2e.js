@@ -106,6 +106,62 @@ const path = require('path');
   await page.click('[data-filter=all]');
   assert.deepEqual(fs.readdirSync(path.join(userData, 'notes')), []);
 
+  // ---- a canvas: draw, type, undo, card picture, export, reopen
+  const requests = [];
+  page.on('request', (r) => /^https?:/.test(r.url()) && requests.push(r.url()));
+  await page.fill('#capture-text', 'Login page');
+  await page.click('#btn-canvas');
+  await page.waitForFunction(() => document.activeElement.closest('#canvas .excalidraw'));
+  const sheet = await page.locator('#canvas').boundingBox();
+  const draw = async (key, [x1, y1], [x2, y2]) => {
+    await page.keyboard.press(key);
+    await page.mouse.move(sheet.x + x1, sheet.y + y1);
+    await page.mouse.down();
+    await page.mouse.move(sheet.x + x2, sheet.y + y2, { steps: 5 });
+    await page.mouse.up();
+  };
+  const shapes = async (types) => {
+    const now = () => ((onDisk('Login page') || {}).canvas || { elements: [] }).elements.map((el) => el.type);
+    for (let i = 0; i < 50 && now().join() !== types.join(); i++) await page.waitForTimeout(100);
+    assert.deepEqual(now(), types);
+  };
+  await draw('r', [330, 120], [480, 260]);
+  await draw('a', [500, 190], [600, 190]);
+  await shapes(['rectangle', 'arrow']);
+  await page.keyboard.press('Control+z');
+  await shapes(['rectangle']);
+  await page.keyboard.press('t');
+  await page.mouse.click(sheet.x + 560, sheet.y + 300);
+  await page.waitForSelector('#canvas textarea');
+  await page.keyboard.type('Sign in');
+  await page.keyboard.press('Escape');
+  await shapes(['rectangle', 'text']);
+  for (const ext of ['md', 'png', 'pdf', 'docx']) {
+    const file = path.join(userData, `login.${ext}`);
+    await app.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }); }, file);
+    await page.click('#btn-export');
+    for (let i = 0; i < 100 && !fs.existsSync(file); i++) await page.waitForTimeout(100);
+    if (ext === 'md') assert.match(fs.readFileSync(file, 'utf8'), /# Login page\s+Sign in/);
+    else assert.ok(fs.statSync(file).size > 3000, `${ext} holds the drawing`);
+  }
+  await page.click('#btn-back');
+  await page.waitForSelector('#note-list .s img[src^="data:image/png"]');
+  await page.fill('#search', 'sign in');
+  await count(1);
+  await page.fill('#search', '');
+  const { rev } = onDisk('Login page');
+  await page.click('#note-list .name');
+  await page.waitForSelector('#canvas canvas.interactive');
+  await page.waitForTimeout(1200); // longer than the autosave delay
+  assert.equal(onDisk('Login page').rev, rev, 'opening a canvas does not change it');
+  await shot('canvas.png');
+  await page.click('#btn-delete');
+  await page.click('[data-filter=trash]');
+  await page.click('#btn-empty-trash');
+  await count(0);
+  await page.click('[data-filter=all]');
+  assert.deepEqual(requests, [], 'the canvas loads nothing from the internet');
+
   // ---- the list beside the note; the choice is remembered
   await page.click('#btn-layout');
   await page.reload();

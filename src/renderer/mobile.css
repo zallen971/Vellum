@@ -42,7 +42,10 @@ body.mobile #note-list .d button { padding: 8px; }
 body.mobile.board #note-list .d { flex-wrap: wrap; }
 body.mobile.board #note-list .d span { flex: 1 0 100%; }
 #pane-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 599px) { body.mobile.board #note-list li.active { box-shadow: none; } }
+@media (max-width: 599px) {
+  body.mobile.board #note-list li.active { box-shadow: none; }
+  body.mobile #note-view:has(#canvas:not([hidden])) #note-meta { display: none; } /* leaves more room to draw */
+}
 body.mobile #capture-text { font-size: 16px; }
 body.mobile #btn-layout { padding: 8px 10px; }
 

@@ -141,4 +141,10 @@ async function toDocx(note, imageSize, { output = 'buffer' } = {}) {
   return output === 'base64' ? Packer.toBase64String(doc) : Packer.toBuffer(doc);
 }
 
-module.exports = { toDocx, deltaLines, metaLine, fmtTime, speakerName };
+/** The note with its text replaced by a picture, which is how a canvas is exported. */
+function withPicture(note, picture) {
+  if (!note || !picture) return note;
+  return { ...note, content: { ops: [{ insert: { image: picture } }, { insert: '\n' }] } };
+}
+
+module.exports = { withPicture, toDocx, deltaLines, metaLine, fmtTime, speakerName };

@@ -470,13 +470,15 @@ function requireKey() {
   return apiKey;
 }
 
-async function exportNote(id, { markdown, html }) {
-  const note = store.get(id);
+async function exportNote(id, { markdown, html, picture }) {
+  const exporter = require('./export');
+  const note = exporter.withPicture(store.get(id), picture);
   if (!note) return false;
   const safe = (note.title || 'Untitled').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Untitled';
   const res = await dialog.showSaveDialog(win, {
-    defaultPath: `${safe}.pdf`,
+    defaultPath: `${safe}.${picture ? 'png' : 'pdf'}`,
     filters: [
+      ...(picture ? [{ name: 'Picture', extensions: ['png'] }] : []),
       { name: 'PDF', extensions: ['pdf'] },
       { name: 'Word document', extensions: ['docx'] },
       { name: 'Markdown', extensions: ['md'] },
@@ -485,9 +487,9 @@ async function exportNote(id, { markdown, html }) {
   });
   if (res.canceled || !res.filePath) return false;
   const ext = path.extname(res.filePath).toLowerCase();
-  const exporter = require('./export');
   let data;
-  if (ext === '.pdf') data = await exporter.toPdf(note, String(html || ''), BrowserWindow);
+  if (ext === '.png' && picture) data = nativeImage.createFromDataURL(picture).toPNG();
+  else if (ext === '.pdf') data = await exporter.toPdf(note, String(html || ''), BrowserWindow);
   else if (ext === '.docx') {
     data = await exporter.toDocx(note, (url) => {
       const size = nativeImage.createFromDataURL(url).getSize();

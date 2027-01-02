@@ -7,12 +7,13 @@ const { SyncManager } = require('../../src/shared/sync-manager');
 const Anthropic = require('@anthropic-ai/sdk');
 const { createAI } = require('../../src/shared/ai');
 const { parseVocabulary, applyVocabulary } = require('../../src/main/vocab');
-const { toDocx } = require('../../src/shared/doc-export');
+const { toDocx, withPicture } = require('../../src/shared/doc-export');
 
 const FORMATS = {
   docx: { ext: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
   md: { ext: 'md', mime: 'text/markdown' },
   txt: { ext: 'txt', mime: 'text/plain' },
+  png: { ext: 'png', mime: 'image/png' },
 };
 
 function utf8Base64(text) {
@@ -286,15 +287,17 @@ async function boot() {
       exportFile: unavailable,
       /** Hands the note to the phone's share sheet as a Word, Markdown or text file. */
       shareFile: async (id, format, content = {}) => {
-        const note = store.get(id);
+        const note = withPicture(store.get(id), content.picture);
         const kind = FORMATS[format];
-        if (!note || !kind) throw new Error('Nothing to share');
+        if (!note || !kind || (format === 'png' && !content.picture)) throw new Error('Nothing to share');
         const base = (note.title || 'Untitled').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Untitled';
         const name = `${base}.${kind.ext}`;
         const data =
           format === 'docx'
             ? await toDocx(note, imageSize, { output: 'base64' })
-            : utf8Base64(String(format === 'md' ? content.markdown : content.text));
+            : format === 'png'
+              ? content.picture.split(',')[1]
+              : utf8Base64(String(format === 'md' ? content.markdown : content.text));
         if (platform === 'web') {
           // In a browser (used by the tests) the file is downloaded instead.
           const a = document.createElement('a');

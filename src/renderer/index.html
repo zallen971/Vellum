@@ -13,6 +13,7 @@
     <div class="drag-strip"></div>
     <div class="brand">Vellum<button id="btn-close-menu" class="link mobile-only">Done</button></div>
     <button id="btn-new" class="btn primary">New note</button>
+    <button id="btn-new-canvas" class="btn ghost">New canvas</button>
     <button id="btn-record" class="btn record"><span class="dot"></span><span id="btn-record-label">Record meeting</span></button>
     <nav id="filters">
       <button data-filter="all" class="active">All notes</button>
@@ -48,6 +49,7 @@
     <form id="capture">
       <input id="capture-text" type="text" placeholder="Take a note" aria-label="Take a note" autocomplete="off">
       <button id="btn-checklist" class="link" type="button">Checklist</button>
+      <button id="btn-canvas" class="link" type="button">Canvas</button>
       <button class="btn primary" type="submit">Add</button>
     </form>
     <div id="trash-bar" hidden><span class="muted small">Notes in Trash stay until you empty it.</span><button id="btn-empty-trash" class="link danger">Empty Trash</button></div>
@@ -96,6 +98,7 @@
       <div id="note-meta" class="muted small"></div>
       <div id="tag-row"><span id="tag-chips"></span><input id="tag-input" type="text" placeholder="Add label" maxlength="30" spellcheck="false" aria-label="Add label"></div>
       <div id="editor-wrap"><div id="editor"></div></div>
+      <div id="canvas" hidden></div>
       <section id="transcript" hidden>
         <header>
           <button id="transcript-toggle" class="link strong tab on" aria-expanded="true">Transcript</button>
@@ -224,6 +227,7 @@
 <dialog id="export-menu" aria-label="Share note">
   <form method="dialog">
     <h2>Share note as</h2>
+    <button class="btn" value="png" id="share-png">Picture</button>
     <button class="btn" value="docx">Word document</button>
     <button class="btn" value="md">Markdown</button>
     <button class="btn" value="txt">Plain text</button>

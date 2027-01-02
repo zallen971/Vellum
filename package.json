@@ -4,6 +4,7 @@
   "description": "Vellum: notes with on-device meeting transcription",
   "main": "src/main/main.js",
   "scripts": {
+    "postinstall": "node build/canvas.js",
     "start": "electron .",
     "test": "node --test tests/unit.test.js",
     "test:e2e": "node tests/e2e.js",
@@ -23,9 +24,13 @@
   "desktopName": "vellum.desktop",
   "homepage": "https://github.com/zallen971/Vellum#readme",
   "devDependencies": {
+    "@excalidraw/excalidraw": "^0.18.1",
     "electron": "^45.3.2",
     "electron-builder": "^26.18.0",
-    "playwright": "^1.63.0"
+    "esbuild": "^0.28.2",
+    "playwright": "^1.63.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",

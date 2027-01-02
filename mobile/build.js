@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const esbuild = require('esbuild');
+const { buildCanvas } = require('../build/canvas');
 
 const dev = process.argv.includes('--dev');
 const root = path.join(__dirname, '..');
@@ -20,6 +21,7 @@ for (const f of ['app.js', 'delta-md.js', 'recorder.js', 'pcm-worklet.js', 'styl
   fs.copyFileSync(path.join(renderer, f), path.join(out, f));
 }
 fs.cpSync(path.join(renderer, 'fonts'), path.join(out, 'fonts'), { recursive: true });
+buildCanvas(path.join(out, 'vendor', 'canvas'), __dirname);
 for (const f of ['quill.js', 'quill.snow.css']) fs.copyFileSync(path.join(quill, f), path.join(out, f));
 
 esbuild.buildSync({

@@ -40,7 +40,7 @@ class NoteCore {
   }
 
   static same(a, b) {
-    const body = (n) => JSON.stringify([n.title, n.content, n.transcript || [], n.tags || [], !!n.trashed]);
+    const body = (n) => JSON.stringify([n.title, n.content, n.canvas, n.transcript || [], n.tags || [], !!n.trashed]);
     return body(a) === body(b);
   }
 
@@ -80,6 +80,7 @@ class NoteCore {
       updatedAt: n.updatedAt,
       rev: n.rev || '',
       preview: NoteCore.preview(n.content),
+      thumb: n.thumb || '', // a small picture of a canvas
       color: COLORS.includes(n.color) ? n.color : '',
       pinned: !!n.pinned,
       trashed: !!n.trashed,
@@ -153,10 +154,11 @@ class NoteCore {
   update(id, patch, { touch = true, base = null } = {}) {
     const note = this._fresh(id);
     if (!note) throw new Error('Note not found');
-    const edits = 'content' in patch || 'title' in patch;
+    const edits = 'content' in patch || 'title' in patch || 'canvas' in patch;
     if (edits && base !== null && (note.rev || '') !== base) {
       const differs =
         ('content' in patch && JSON.stringify(patch.content) !== JSON.stringify(note.content)) ||
+        ('canvas' in patch && JSON.stringify(patch.canvas) !== JSON.stringify(note.canvas)) ||
         ('title' in patch && patch.title !== note.title);
       if (differs) {
         const copy = {
@@ -171,7 +173,7 @@ class NoteCore {
         this.conflicts.push({ id, copyId: copy.id });
       }
     }
-    for (const k of ['title', 'content', 'text', 'pinned', 'trashed', 'meeting', 'transcript', 'kind']) {
+    for (const k of ['title', 'content', 'text', 'canvas', 'thumb', 'pinned', 'trashed', 'meeting', 'transcript', 'kind']) {
       if (k in patch) note[k] = patch[k];
     }
     if ('folderId' in patch) note.folderId = this.validFolder(patch.folderId);
@@ -179,8 +181,8 @@ class NoteCore {
     if ('tags' in patch) note.tags = NoteCore.cleanTags(patch.tags);
     if ('qa' in patch && Array.isArray(patch.qa)) note.qa = patch.qa.slice(-50);
     if (edits) note.rev = newRev();
-    // Recolouring is not an edit: the card stays where it is on the board.
-    if (touch && Object.keys(patch).some((k) => k !== 'color')) note.updatedAt = Date.now();
+    // Recolouring is not an edit, nor is a card's new picture: the card stays where it is on the board.
+    if (touch && Object.keys(patch).some((k) => k !== 'color' && k !== 'thumb')) note.updatedAt = Date.now();
     this._write(note);
     return note;
   }

@@ -191,6 +191,8 @@ body.board #note-list .s { display: block; color: var(--text); font-size: 13.5px
 body.board #note-list .s.cut { -webkit-mask: linear-gradient(#000 78%, transparent); mask: linear-gradient(#000 78%, transparent); }
 #note-list .s > * { margin-bottom: 4px; }
 #note-list .s .h { font-weight: 600; }
+#note-list .s img { display: block; width: 100%; max-height: 200px; object-fit: contain; border-radius: 6px; background: #fff; }
+@media (prefers-color-scheme: dark) { #note-list .s img { filter: brightness(.85); } }
 #note-list .check { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
 #note-list .check input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
 #note-list .check input:checked + span { text-decoration: line-through; opacity: .75; }
@@ -239,6 +241,10 @@ body.board:not(.mobile) #note-list { padding: 2px 24px 24px; }
 .actions { display: flex; gap: 2px; flex: none; }
 #note-meta { padding: 2px 24px 8px; }
 #editor-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#canvas { flex: 1; min-height: 240px; border-top: 1px solid var(--border); }
+#canvas > div { height: 100%; }
+/* Not in Vellum: shape libraries and web pages come from the internet. */
+#canvas .default-sidebar-trigger, #canvas [data-testid=toolbar-embeddable], #canvas .App-toolbar__extra-tools-dropdown .dropdown-menu-container > div { display: none; }
 .ql-toolbar.ql-snow { border: none; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 5px 18px; font-family: inherit; }
 .ql-container.ql-snow { border: none; flex: 1; min-height: 0; font: 16px Literata, Georgia, serif; }
 .ql-editor h1, .ql-editor h2, .ql-editor h3 { font-family: "Hanken Grotesk", system-ui, sans-serif; }

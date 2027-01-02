@@ -212,9 +212,9 @@ jobs:
           npm run ios:prepare
           for c in Debug Release; do
             settings=$(xcodebuild -project ios/App/App.xcodeproj -target App -configuration $c -showBuildSettings)
-            echo "$settings" | grep -E '^ *(PRODUCT_BUNDLE_IDENTIFIER|DEVELOPMENT_TEAM|CODE_SIGN_STYLE) = '
-            echo "$settings" | grep -qE '^ *PRODUCT_BUNDLE_IDENTIFIER = com\.noteapp\.citest$'
-            echo "$settings" | grep -qE '^ *DEVELOPMENT_TEAM = ABCDE12345$'
+            grep -E '^ *(PRODUCT_BUNDLE_IDENTIFIER|DEVELOPMENT_TEAM|CODE_SIGN_STYLE) = ' <<< "$settings"
+            grep -qE '^ *PRODUCT_BUNDLE_IDENTIFIER = com\.noteapp\.citest$' <<< "$settings"
+            grep -qE '^ *DEVELOPMENT_TEAM = ABCDE12345$' <<< "$settings"
           done
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd \

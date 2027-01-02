@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { toDocx, deltaLines, metaLine, fmtTime, speakerName } = require('../shared/doc-export');
+const { withPicture, toDocx, deltaLines, metaLine, fmtTime, speakerName } = require('../shared/doc-export');
 
 // ------------------------------------------------------------------ PDF
 
@@ -26,7 +26,7 @@ function toHtml(note, bodyHtml) {
 body{font:11pt/1.5 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#111;margin:0}
 h1.title{font-size:20pt;margin:0 0 4pt} .meta{color:#666;font-size:9.5pt;margin:0 0 14pt}
 h1{font-size:16pt} h2{font-size:13.5pt} h3{font-size:12pt} h1,h2,h3{margin:14pt 0 4pt;page-break-after:avoid}
-p{margin:0 0 6pt} img{max-width:100%} a{color:#1a5fb4}
+p{margin:0 0 6pt} img{max-width:100%;max-height:8.5in} a{color:#1a5fb4}
 blockquote{border-left:3px solid #ccc;margin:6pt 0;padding-left:10pt;color:#555}
 pre{background:#f3f3f3;padding:8pt;border-radius:4pt;white-space:pre-wrap;font:9.5pt Consolas,Menlo,monospace}
 ul,ol{margin:0 0 6pt;padding-left:20pt}
@@ -61,4 +61,4 @@ async function toPdf(note, bodyHtml, BrowserWindow) {
   }
 }
 
-module.exports = { toDocx, toPdf, toHtml, deltaLines };
+module.exports = { withPicture, toDocx, toPdf, toHtml, deltaLines };
