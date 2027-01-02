@@ -42,6 +42,21 @@ jobs:
       run:
         shell: bash
     steps:
+      # Signing takes minutes before Apple sees the account, so a wrong secret is
+      # found here. The log is public: it says what is wrong, not the value.
+      - name: Check the Apple account (macOS)
+        if: runner.os == 'macOS'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          [ -n "$APPLE_TEAM_ID" ] || exit 0
+          [[ "$APPLE_ID" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || echo "::error::APPLE_ID is not just an email address (empty, a space or line break, or other text)."
+          [[ "$APPLE_APP_SPECIFIC_PASSWORD" =~ ^[a-z]{4}(-[a-z]{4}){3}$ ]] || echo "::error::APPLE_APP_SPECIFIC_PASSWORD does not look like xxxx-xxxx-xxxx-xxxx."
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || echo "::error::APPLE_TEAM_ID is not 10 capital letters and digits."
+          xcrun notarytool history --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" > account.txt 2>&1 || { cat account.txt; exit 1; }
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
