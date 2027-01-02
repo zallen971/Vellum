@@ -377,11 +377,11 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
   // ---- foldable: one device folded (outer screen) and unfolded (inner screen),
   // resized in place the way the system resizes the app's window.
-  // Sizes in points from the iPhone Duo's published displays (5.4" 1398x2034
-  // and 7.6" 1878x2670 at 3x), plus a tablet-sized window.
+  // Sizes in points of the iPhone Duo's displays in Apple's simulator
+  // (1398x2034 and 2007x2853 at 3x), plus a tablet-sized window.
   const FOLDED = { width: 466, height: 678 };
-  const UNFOLDED = { width: 890, height: 626 };
-  const UNFOLDED_TURNED = { width: 626, height: 890 };
+  const UNFOLDED = { width: 951, height: 669 };
+  const UNFOLDED_TURNED = { width: 669, height: 951 };
   const TABLET = { width: 1180, height: 820 };
   const fold = await browser.newContext({ viewport: FOLDED, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
   const p2 = await fold.newPage();
@@ -533,6 +533,8 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   const add = await dbox('#btn-new-m');
   assert.ok(menu.y >= camera.y + camera.height, 'the first button sits below the camera');
   assert.ok(add.y > menu.y && Math.abs(add.x - menu.x) < 8, 'Menu, then New, top to bottom');
+  assert.equal(await p3.locator('#btn-menu .symbol').isVisible(), true, 'symbols on the side');
+  await p3.getByRole('button', { name: 'New', exact: true }).waitFor(); // still named for VoiceOver
   assert.ok((await dbox('#search')).x >= bar.x + bar.width, 'search is beside the bar, not under it');
   await p3.click('#btn-record-m');
   await p3.waitForSelector('body[data-pane=editor]');
@@ -542,6 +544,14 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   bar = await dbox('#editor-topbar');
   assert.ok(bar.x < 2 && bar.width <= 80, 'the note has its bar on the side too');
   assert.ok((await dbox('#title')).x >= bar.x + bar.width);
+  const tops = [];
+  for (const id of ['#btn-back', '#btn-pin', '#btn-export', '#btn-delete']) {
+    const b = await dbox(id);
+    assert.ok(b.x >= bar.x && b.x + b.width <= bar.x + bar.width && b.width >= 44 && b.height >= 44, `${id} in the bar`);
+    assert.equal(await p3.locator(`${id} .symbol`).isVisible(), true, `${id} shows its symbol`);
+    tops.push(b.y);
+  }
+  assert.deepEqual(tops, [...tops].sort((a, b) => a - b), 'Back first, Delete last');
   await dshot('duo-1-outer.png');
 
   // the same with the camera on the right
@@ -578,6 +588,13 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   assert.ok(toastBox.x >= bookFold.x + bookFold.width, 'messages stay on one side of the fold');
   await p3.evaluate(() => document.getElementById('fold-toast').remove());
   await dshot('duo-2-book.png');
+  await p3.click('#btn-menu');
+  await p3.click('#btn-settings');
+  await p3.waitForSelector('#settings[open]');
+  const card = await dbox('#settings');
+  assert.ok(card.x >= bookFold.x + bookFold.width - 1 && card.x + card.width <= TURNED.width + 1, 'Settings opens on one side of the fold');
+  await p3.evaluate(() => document.getElementById('settings').close('close'));
+  await p3.evaluate(() => window.appBack());
 
   // partly folded like a laptop: the note above the fold, its transcript below
   const laptopFold = { x: 0, y: UNFOLDED.height / 2 - 2, width: UNFOLDED.width, height: 4, active: true };
@@ -590,10 +607,32 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   assert.equal(await p3.locator('#transcript-body .seg').count(), 1);
   await dshot('duo-3-laptop.png');
 
-  // opened flat again: back to the usual layout
+  // opened flat in landscape: the list keeps its bar above it, the note's
+  // buttons go down the side; held like a book, the split is still on the fold
   await report(UNFOLDED, [{ ...laptopFold, active: false }], []);
   note = await dbox('#editor-pane');
   assert.ok(note.height > UNFOLDED.height - 2, 'the note uses the full height again');
+  for (const active of [false, true]) {
+    const spine = { x: UNFOLDED.width / 2 - 20, y: 0, width: 40, height: UNFOLDED.height, active };
+    await report(UNFOLDED, [spine], []);
+    bar = await dbox('#editor-topbar');
+    const listBar = await dbox('#list-pane .topbar');
+    const pin = await dbox('#btn-pin');
+    note = await dbox('#editor-pane');
+    const notes = await dbox('#list-pane');
+    assert.ok(bar.height > UNFOLDED.height - 2 && bar.width <= 80, 'a bar down the side');
+    assert.ok(pin.x >= bar.x && pin.x + pin.width <= bar.x + bar.width, 'with the note buttons in it');
+    assert.ok(listBar.height < 80 && listBar.width > 200, 'the list keeps its own bar on top');
+    const clear = (b) => b.x + b.width <= bar.x + 1 || b.x >= bar.x + bar.width - 1;
+    assert.ok(clear(note) && clear(notes), 'neither pane is under the bar');
+    if (active) {
+      assert.ok(Math.abs(notes.x + notes.width - spine.x) <= 1 && Math.abs(note.x - (spine.x + spine.width)) <= 1, 'split on the fold');
+    }
+    await dshot(`duo-4-landscape-${active ? 'book' : 'flat'}.png`);
+  }
+  await report(TURNED, [{ ...bookFold, active: false }], []);
+  const back = await p3.locator('#note-header .actions').count();
+  assert.equal(back, 1, 'in portrait the buttons return to the note');
   for (const size of [FOLDED, UNFOLDED, TURNED]) {
     await report(size, [], [camera]);
     const over = await p3.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

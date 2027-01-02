@@ -36,7 +36,7 @@ body.mobile #search { padding: 10px 12px; font-size: 16px; }
 body.mobile #note-list li { padding: 12px; }
 body.mobile #note-list .t, body.mobile.board #note-list .name { font-size: 16px; }
 body.mobile #note-list .s { font-size: 14px; }
-body.mobile.board #note-list { columns: 150px; column-gap: 10px; padding: 2px 12px 20px; }
+body.mobile.board #note-list { columns: 2; column-gap: 10px; padding: 2px 12px 20px; }
 body.mobile.board #note-list li { margin-bottom: 10px; }
 body.mobile.board #note-list .s { max-height: 180px; }
 body.mobile #note-list .d button { padding: 8px; }
@@ -94,17 +94,24 @@ body.mobile #toasts { bottom: calc(18px + env(safe-area-inset-bottom)); width: c
      1024px +      menu, list and note, like the desktop app
    ------------------------------------------------------------------ */
 #scrim { display: none; }
+/* What the system or a side bar takes from each side. */
+body.mobile {
+  --pad-l: max(var(--bar-l, 0px), env(safe-area-inset-left));
+  --pad-r: max(var(--bar-r, 0px), env(safe-area-inset-right));
+}
 
 @media (min-width: 600px) {
   body.mobile #app {
     display: grid;
     grid-template-columns: clamp(280px, 38vw, 400px) minmax(0, 1fr);
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
+    padding-left: var(--pad-l);
+    padding-right: var(--pad-r);
   }
   body.mobile #list-pane, body.mobile #editor-pane { display: flex; padding-left: 0; padding-right: 0; }
   body.mobile #list-pane { border-right: 1px solid var(--border); }
-  body.mobile #editor-topbar { display: none !important; }
+  body.mobile:not(.side-bars) #editor-topbar, body.mobile #btn-back { display: none !important; }
+  /* Settings is a card in the middle, as on a tablet. */
+  body.mobile:not(.fold-v):not(.fold-h) #settings { width: min(600px, 92vw); height: auto; max-height: 86dvh; margin: auto; padding: 0; border-radius: 14px; }
   body.mobile #sidebar {
     position: fixed; top: 0; bottom: 0; left: 0; z-index: 30;
     width: min(320px, 85vw);
@@ -174,9 +181,11 @@ body.mobile #btn-record-m.recording .dot { animation: pulse 1.2s ease-in-out inf
    (NoteDisplayPlugin.swift); other phones never get them.
      fold-v      partly folded like a book: the fold runs top to bottom
      fold-h      partly folded like a laptop: the fold runs across
-     side-bars   outer display: the top bar moves to the camera's side
+     side-bars   outer display, or inner in landscape: bars on the camera's
+                 side (bar-right: the right one)
    --fold-start/--fold-end (left and right edges of the fold) and
    --fold-top/--fold-bottom are in web pixels from the top-left corner.
+   --bar-l/--bar-r is the width of a bar on that side, 0 without one.
    ------------------------------------------------------------------ */
 
 /* Buttons stay clear of a camera that covers part of a bar. */
@@ -190,16 +199,20 @@ body.mobile #note-header { padding-right: calc(14px + var(--cover-right, 0px)); 
 /* Book: the list ends where the fold starts and the note starts where it ends. */
 @media (min-width: 600px) and (max-width: 1023px) {
   body.mobile.fold-v #app {
-    padding-left: 0;
-    padding-right: 0;
-    grid-template-columns: var(--fold-start) minmax(0, 1fr);
+    padding-left: var(--pad-l);
+    padding-right: var(--pad-r);
+    grid-template-columns: calc(var(--fold-start) - var(--pad-l)) minmax(0, 1fr);
     column-gap: calc(var(--fold-end) - var(--fold-start));
   }
-  body.mobile.fold-v #list-pane { border-right: none; padding-left: env(safe-area-inset-left); }
-  body.mobile.fold-v #editor-pane { padding-right: env(safe-area-inset-right); }
+  body.mobile.fold-v #list-pane { border-right: none; }
   body.mobile.fold-v #sidebar { width: var(--fold-start); }
-  /* Messages pop up on the note's side of the fold, not across it. */
-  body.mobile.fold-v #toasts { left: calc(var(--fold-end) + 16px); right: calc(16px + env(safe-area-inset-right)); width: auto; transform: none; }
+  /* Messages and dialogs open on the note's side of the fold, not across it. */
+  body.mobile.fold-v #toasts { left: calc(var(--fold-end) + 16px); right: calc(16px + var(--pad-r)); width: auto; transform: none; }
+  body.mobile.fold-v dialog {
+    margin: 0 0 0 var(--fold-end); width: calc(100vw - var(--fold-end)); max-width: none;
+    height: 100dvh; max-height: none; border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) 0;
+  }
 }
 
 /* Laptop: the note stays above the fold and its transcript (or Ask) goes
@@ -209,48 +222,41 @@ body.mobile.fold-h #editor-pane:has(#transcript:not([hidden])) {
   padding-bottom: 0;
 }
 body.mobile.fold-h #transcript:not([hidden]) {
-  position: fixed; z-index: 5;
-  top: var(--fold-bottom); bottom: 0; left: var(--editor-left, 0px); right: 0;
+  position: fixed; z-index: 3;
+  top: var(--fold-bottom); bottom: 0; left: var(--editor-left, 0px); right: var(--pad-r);
   max-height: none;
-  padding-right: env(safe-area-inset-right);
   padding-bottom: env(safe-area-inset-bottom);
 }
+/* Dialogs open below it. */
+body.mobile.fold-h dialog {
+  margin: var(--fold-bottom) auto 0; height: calc(100dvh - var(--fold-bottom)); max-height: none;
+  padding-top: 0; padding-bottom: env(safe-area-inset-bottom);
+}
 
-/* Outer display: the bar runs down the side of the screen, by the camera,
-   with navigation at the top, then New and Record, then the rest. */
-@media (max-width: 599px) {
-  body.mobile.side-bars #list-pane,
-  body.mobile.side-bars #editor-pane {
-    position: relative;
-    padding-left: calc(env(safe-area-inset-left) + 76px);
-  }
-  body.mobile.side-bars .topbar.mobile-only {
-    position: absolute;
-    top: env(safe-area-inset-top); bottom: env(safe-area-inset-bottom);
-    left: env(safe-area-inset-left);
-    width: 76px; min-height: 0;
-    flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 8px;
-    padding: calc(8px + var(--cover-top, 0px)) 6px 10px;
-    border-right: 1px solid var(--border);
-  }
-  body.mobile.side-bars-right #list-pane,
-  body.mobile.side-bars-right #editor-pane {
-    padding-left: env(safe-area-inset-left);
-    padding-right: calc(env(safe-area-inset-right) + 76px);
-  }
-  body.mobile.side-bars-right .topbar.mobile-only {
-    left: auto; right: env(safe-area-inset-right);
-    border-right: none; border-left: 1px solid var(--border);
-  }
-  body.mobile.side-bars .topbar button {
-    white-space: normal; text-align: center; justify-content: center;
-    padding: 8px 2px; font-size: 14px;
-  }
-  body.mobile.side-bars .topbar-actions { flex-direction: column; align-items: stretch; gap: 8px; }
-  body.mobile.side-bars #btn-new-m { order: -1; }
-  body.mobile.side-bars #pane-title {
-    order: 99; margin-top: auto; align-self: center;
-    writing-mode: vertical-rl; transform: rotate(180deg);
-    max-height: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
+/* A bar down the side of the screen, below the camera: navigation first, then
+   New and Record (or the note's buttons), as symbols. */
+body.mobile.side-bars #app { padding-left: var(--pad-l); padding-right: var(--pad-r); }
+body.mobile.side-bars #list-pane, body.mobile.side-bars #editor-pane { padding-left: 0; padding-right: 0; }
+body.mobile .topbar.side-bar {
+  position: fixed; z-index: 4; top: 0; bottom: 0; left: 0; width: var(--bar-l); min-height: 0;
+  flex-direction: column; justify-content: flex-start; align-items: center; gap: 8px;
+  padding: calc(max(env(safe-area-inset-top), var(--cover-top, 0px)) + 8px) 0 calc(env(safe-area-inset-bottom) + 10px);
+  background: var(--bg-side);
+}
+body.mobile.bar-right .topbar.side-bar { left: auto; right: 0; width: var(--bar-r); }
+.symbol { display: none; }
+body.mobile .side-bar .symbol { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+body.mobile .side-bar .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+body.mobile .side-bar button {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; padding: 0; border-radius: 12px;
+}
+body.mobile .side-bar button[hidden] { display: none; }
+body.mobile .side-bar .topbar-actions, body.mobile .side-bar .actions { display: flex; flex-flow: column; gap: 8px; margin: 0; }
+body.mobile:not(.note-open) .side-bar .actions { display: none; }
+body.mobile .side-bar .dot { width: 14px; height: 14px; }
+body.mobile .side-bar .recording .dot { border-radius: 3px; } /* stop */
+body.mobile .side-bar #btn-new-m { order: -1; }
+body.mobile .side-bar #pane-title {
+  order: 99; margin-top: auto; writing-mode: vertical-rl; transform: rotate(180deg); max-height: 40%;
 }

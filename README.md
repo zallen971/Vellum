@@ -294,10 +294,11 @@ On the **iPhone Duo** the app also follows Apple's guidance for the device:
 
 | iPhone Duo | What Vellum does |
 | --- | --- |
-| Closed (outer display) | The top bar moves down the side by the camera, like the system's own bars: Menu or Back at the top, then New and Record |
-| Open, flat | Note list and note side by side, bars on top |
-| Half-folded like a book | The list ends at the fold and the note starts after it; the slide-over menu and messages stay on one side |
-| Half-folded like a laptop | The note stays above the fold and its transcript (or Ask) goes below it |
+| Closed (outer display) | One screen at a time. The bar runs down the side, below the camera, as symbols: Menu, New and Record, or Back and the note's buttons |
+| Open, landscape | Note list and note side by side. The note's buttons go down the side; the list keeps its bar above it |
+| Open, portrait | Note list and note side by side, bars on top |
+| Half-folded like a book | The list ends at the fold and the note starts after it; the menu, messages and dialogs stay on one side |
+| Half-folded like a laptop | The note stays above the fold and its transcript (or Ask) goes below it; dialogs open below it |
 | Cameras | Buttons move out from under a camera that covers part of the screen |
 
 The phone tells the app where the fold and cameras are through Apple's

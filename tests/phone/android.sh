@@ -35,8 +35,13 @@ echo "Before Back: $(focus)"
 adb shell input keyevent BACK; sleep 2
 adb exec-out screencap -p > shots/after-back.png
 echo "After Back: $(focus)"
+grep TOUR shots/log.txt | tail -1 | grep -q "went to list" || { echo "Back did not return to the list"; exit 1; }
+adb shell input keyevent BACK; sleep 2
+echo "After Back on the list: $(focus)"
+focus | grep -q $pkg && { echo "Back on the list did not leave the app"; exit 1; }
 adb shell cmd uimode night yes; sleep 1; adb shell monkey -p $pkg -c android.intent.category.LAUNCHER 1 > /dev/null; sleep 8
 adb exec-out screencap -p > shots/dark.png
+sudo apt-get install -y -qq imagemagick > /dev/null 2>&1
 for f in shots/*.png; do # small copies in the log
   convert "$f" -resize 360x -quality 60 /tmp/p.jpg && echo "PIC $(basename "$f" .png) $(base64 -w0 /tmp/p.jpg)"
 done

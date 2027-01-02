@@ -44,4 +44,5 @@
   [...document.querySelectorAll('#note-list .name')].find((e) => e.textContent === 'Kitchen remodel').click();
   await step('note');
   say('READY');
+  new MutationObserver(() => say(`went to ${document.body.dataset.pane}`)).observe(document.body, { attributeFilter: ['data-pane'] });
 })();

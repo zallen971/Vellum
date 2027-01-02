@@ -841,13 +841,34 @@ if (isMobile && window.Capacitor?.getPlatform() === 'ios') {
 //   - splits the list and the note exactly at a fold that runs top to bottom
 //     (held like a book), and puts the transcript below a fold that runs
 //     across (set down like a laptop), so nothing straddles the crease;
-//   - on the outer display, moves the top bar to the side, next to the
-//     camera, where iPhone Duo puts its own bars;
+//   - on the outer display, and on the inner one in landscape, moves bars to
+//     the side, below the camera, where iPhone Duo puts its own;
 //   - keeps bar buttons clear of a camera that covers part of the screen.
 // Phones that report nothing keep the usual layout.
 if (isMobile && api.display) {
   const body = document.body;
   const rootStyle = document.documentElement.style;
+
+  // Bars on the side show symbols; the words stay for VoiceOver.
+  const symbols = {
+    'btn-menu': 'M4 7h16M4 12h16M4 17h16',
+    'btn-new-m': 'M12 5v14M5 12h14',
+    'btn-back': 'M15 5l-7 7 7 7',
+    'btn-pin': ICONS.pin,
+    'btn-export': 'M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2',
+    'btn-restore': ICONS.restore,
+    'btn-delete': ICONS.trash,
+  };
+  for (const [id, path] of Object.entries(symbols)) {
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.append(...$(id).childNodes);
+    $(id).append(label);
+    $(id).insertAdjacentHTML('afterbegin', `<svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`);
+  }
+  $('btn-record-m-label').classList.add('label');
+  const actions = document.querySelector('#note-header .actions');
+  let rightSide = false;
   const px = (n) => `${Math.max(0, Math.round(n))}px`;
   let regions = null;
 
@@ -858,7 +879,7 @@ if (isMobile && api.display) {
   body.append(probe);
   const insets = () => {
     const cs = getComputedStyle(probe);
-    return { top: parseFloat(cs.paddingTop) || 0, left: parseFloat(cs.paddingLeft) || 0 };
+    return { top: parseFloat(cs.paddingTop) || 0, left: parseFloat(cs.paddingLeft) || 0, right: parseFloat(cs.paddingRight) || 0 };
   };
   const overlaps = (a, b) => a.x < b.right && a.x + a.width > b.left && a.y < b.bottom && a.y + a.height > b.top;
 
@@ -890,24 +911,35 @@ if (isMobile && api.display) {
       rootStyle.setProperty('--fold-top', px(fold.y));
       rootStyle.setProperty('--fold-bottom', px(fold.y + fold.height));
     }
-    // Side bars on the outer display, where one pane shows at a time. When
-    // two panes show, each keeps its bar above it.
-    const side = outer && !wide.matches;
+    // Bars go on the side as the phone's own do: always when closed, and when
+    // open in landscape. They share the strip the system keeps there, on the
+    // camera's side. With two panes the list keeps its bar above it, and the
+    // side holds the note's buttons.
+    const inset = insets();
+    const side = outer || (inner && W > H);
+    if (corner) rightSide = corner.x + corner.width / 2 > W / 2;
+    else if (inset.left !== inset.right) rightSide = inset.right > inset.left;
+    const bar = px(Math.max(64, rightSide ? inset.right : inset.left));
     body.classList.toggle('side-bars', side);
-    body.classList.toggle('side-bars-right', side && corner.x + corner.width / 2 > W / 2);
+    body.classList.toggle('bar-right', side && rightSide);
+    rootStyle.setProperty('--bar-l', side && !rightSide ? bar : '0px');
+    rootStyle.setProperty('--bar-r', side && rightSide ? bar : '0px');
+    $('editor-topbar').classList.toggle('side-bar', side);
+    document.querySelector('#list-pane .topbar').classList.toggle('side-bar', side && !wide.matches);
+    const home = side ? $('editor-topbar') : $('note-header');
+    if (actions.parentElement !== home) home.append(actions);
 
     const editorPane = $('editor-pane');
     rootStyle.setProperty('--editor-left', px(editorPane.getBoundingClientRect().left));
 
     // Bars and headers that a camera covers make room for it.
-    const inset = insets();
     for (const el of document.querySelectorAll('.topbar, #note-header')) {
       for (const k of ['--cover-top', '--cover-left', '--cover-right']) el.style.removeProperty(k);
       const box = el.getBoundingClientRect();
       if (!box.width || !box.height) continue;
       for (const c of covers.filter((cv) => overlaps(cv, box))) {
-        if (side && el.classList.contains('topbar')) {
-          el.style.setProperty('--cover-top', px(c.y + c.height - Math.max(box.top, inset.top)));
+        if (el.classList.contains('side-bar')) {
+          el.style.setProperty('--cover-top', px(c.y + c.height));
         } else if (c.x + c.width / 2 < box.left + box.width / 2) {
           el.style.setProperty('--cover-left', px(c.x + c.width - Math.max(box.left, inset.left)));
         } else {
@@ -1336,7 +1368,7 @@ function showNote(note, { browse = false } = {}) {
   $('btn-pin').hidden = readOnly;
   $('folder-select').hidden = readOnly;
   renderFolderSelect();
-  $('btn-delete').textContent = readOnly ? 'Delete forever' : 'Delete';
+  setLabel('btn-delete', readOnly ? 'Delete forever' : 'Delete');
   renderNoteTags();
   refreshLinks();
   renderMeta();
@@ -1345,10 +1377,15 @@ function showNote(note, { browse = false } = {}) {
   showTab('transcript', false);
 }
 
+/** A button's words; on iPhone Duo it may also hold a symbol. */
+function setLabel(id, text) {
+  ($(id).querySelector('.label') || $(id)).textContent = text;
+}
+
 function renderMeta() {
   const n = state.note;
   if (!n) return;
-  $('btn-pin').textContent = n.pinned ? 'Unpin' : 'Pin';
+  setLabel('btn-pin', n.pinned ? 'Unpin' : 'Pin');
   $('btn-pin').classList.toggle('on', !!n.pinned);
   const parts = [];
   if (n.kind === 'meeting' && n.meeting) {
