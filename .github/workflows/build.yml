@@ -105,6 +105,19 @@ jobs:
           export NOTEAPP_TEST_APP="$PWD/${{ matrix.app }}"
           ${{ matrix.display }} node tests/e2e.js
 
+      - name: Update an older signed app to this one (macOS test builds)
+        if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch' && inputs.release == ''
+        timeout-minutes: 15
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          [ -n "$APPLE_TEAM_ID" ] || exit 0
+          node tests/mac-update.js config
+          npx electron-builder --mac --arm64 --publish never --config old.json -c.forceCodeSigning=true
+          node tests/mac-update.js
+
       # Build files count against the account's Actions storage, so they are
       # kept only for hand-started test builds, and only briefly. Releases
       # keep their installers on the release itself.
