@@ -45,13 +45,12 @@ jobs:
       # Signing takes minutes before Apple sees the account, so a wrong secret is
       # found here. The log is public: it says what is wrong, not the value.
       - name: Check the Apple account (macOS)
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && vars.SIGN_MAC == 'true'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          [ -n "$APPLE_TEAM_ID" ] || exit 0
           [[ "$APPLE_ID" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || echo "::error::APPLE_ID is not just an email address (empty, a space or line break, or other text)."
           [[ "$APPLE_APP_SPECIFIC_PASSWORD" =~ ^[a-z]{4}(-[a-z]{4}){3}$ ]] || echo "::error::APPLE_APP_SPECIFIC_PASSWORD does not look like xxxx-xxxx-xxxx-xxxx."
           [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || echo "::error::APPLE_TEAM_ID is not 10 capital letters and digits."
@@ -80,26 +79,25 @@ jobs:
 
       - run: npm test
 
-      # With the five Apple secrets (see "Signing" in the README) the Mac app is
-      # signed and notarized, and can then update itself. Without them it is not.
+      # With the variable SIGN_MAC and the Apple secrets (see "Signing" in the
+      # README) the Mac app is signed and notarized, and can then update itself.
       - name: Build installers
         env:
-          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CERTIFICATE || '' }}
-          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
-          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          CSC_LINK: ${{ runner.os == 'macOS' && vars.SIGN_MAC == 'true' && secrets.MAC_CERTIFICATE || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && vars.SIGN_MAC == 'true' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && vars.SIGN_MAC == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && vars.SIGN_MAC == 'true' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && vars.SIGN_MAC == 'true' && secrets.APPLE_TEAM_ID || '' }}
         run: |
           # electron-builder takes an empty CSC_LINK for a file name.
           [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
           ${{ matrix.build }} ${APPLE_TEAM_ID:+-c.mac.identity=$APPLE_TEAM_ID -c.forceCodeSigning=true}
+          # Only a signed app can use these to update itself.
+          [ -n "$APPLE_TEAM_ID" ] || rm -f dist/*.zip dist/*.zip.blockmap dist/latest-mac.yml
 
       - name: Check that macOS accepts the signed app
-        if: runner.os == 'macOS'
-        env:
-          SIGNED: ${{ secrets.APPLE_TEAM_ID != '' }}
+        if: runner.os == 'macOS' && vars.SIGN_MAC == 'true'
         run: |
-          if [ "$SIGNED" != true ]; then echo "::notice::The Mac app is not signed."; exit 0; fi
           for app in dist/mac*/Vellum.app; do
             codesign --verify --deep --strict "$app"
             xcrun stapler validate "$app"
@@ -121,14 +119,13 @@ jobs:
           ${{ matrix.display }} node tests/e2e.js
 
       - name: Update an older signed app to this one (macOS test builds)
-        if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch' && inputs.release == ''
+        if: runner.os == 'macOS' && vars.SIGN_MAC == 'true' && github.event_name == 'workflow_dispatch' && inputs.release == ''
         timeout-minutes: 15
         env:
           CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          [ -n "$APPLE_TEAM_ID" ] || exit 0
           node tests/mac-update.js config
           npx electron-builder --mac --arm64 --publish never --config old.json -c.forceCodeSigning=true
           node tests/mac-update.js

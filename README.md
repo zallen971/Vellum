@@ -87,9 +87,8 @@ The first launch needs an extra step on some systems:
 
 - **Windows** — SmartScreen shows "Windows protected your PC". Click
   **More info → Run anyway**.
-- **macOS** — drag the app to Applications and open it. Versions before 1.12.0
-  are not signed: open them once, then go to **System Settings → Privacy &
-  Security** and click **Open Anyway**.
+- **macOS** — after dragging the app to Applications, open it once, then go to
+  **System Settings → Privacy & Security** and click **Open Anyway**.
 - **Linux Mint, Ubuntu, Debian** — double-click the `.deb` to install it
   with the Software Installer, or run `sudo apt install ./Vellum-*-amd64.deb`.
   Vellum then appears in the app menu. Remove it with `sudo apt remove vellum`.
@@ -506,9 +505,9 @@ live unless you move them.
 
 ### Signing
 
-The Mac app is signed and notarized when the repository has these secrets
-(**Settings → Secrets and variables → Actions → New repository secret**).
-Without them it is built unsigned, as before. This needs a paid Apple Developer
+The Mac app is built unsigned. It is signed and notarized when the repository
+has a variable `SIGN_MAC` with the value `true` and these secrets, both under
+**Settings → Secrets and variables → Actions**. This needs a paid Apple Developer
 Program membership; the certificate can only be made by its Account Holder.
 
 | Secret | What it is |
