@@ -1688,8 +1688,6 @@ async function openSettings(hint) {
   $('set-shortcut').checked = state.settings.globalShortcut;
   $('set-shortcut-label').textContent = `Start or stop recording from anywhere with ${state.settings.shortcutLabel}`;
   $('set-auto-update').checked = state.settings.autoUpdate;
-  $('set-auto-update-label').textContent =
-    state.settings.platform === 'win32' ? 'Install new versions automatically' : 'Tell me when a new version is available';
   $('set-vocabulary').value = state.settings.vocabulary;
   $('set-calendar-titles').checked = state.settings.calendarTitles;
   $('set-ms-client').value = state.settings.msClientId;
@@ -1859,11 +1857,31 @@ api.data.onChanged(async () => {
   else Object.assign(state.note, { pinned: fresh.pinned, folderId: fresh.folderId, tags: fresh.tags, updatedAt: fresh.updatedAt });
 });
 
-api.update.onReady(({ version }) => {
-  setBanner(`Version ${version} is ready to install.`, 'Restart now', () => api.update.install());
-});
-api.update.onAvailable(({ version, url }) => {
-  setBanner(`Version ${version} of Vellum is available.`, 'Download', () => api.app.openExternal(url));
+// New versions are downloaded in the background; the button then restarts into them.
+function renderUpdate({ status, version, percent, error }) {
+  const mac = state.settings.platform === 'darwin'; // opens the new version's disk image instead
+  const btn = $('btn-update');
+  btn.hidden = status !== 'downloading' && status !== 'ready';
+  btn.disabled = status === 'downloading';
+  btn.textContent = status === 'ready' ? (mac ? `Install ${version}` : 'Restart to update') : `Downloading update ${percent}%`;
+  btn.title = mac && status === 'ready' ? 'Closes Vellum and opens the new version. Drag it to Applications, then open Vellum again.' : '';
+  $('btn-check-update').disabled = ['checking', 'downloading', 'ready'].includes(status);
+  $('update-status').textContent = {
+    idle: '',
+    checking: 'Checking…',
+    current: 'You have the latest version.',
+    downloading: `Downloading version ${version}…`,
+    ready: `Version ${version} is ready. ${mac ? 'Click Install and drag Vellum to Applications.' : 'Restart to update.'}`,
+    error: `Could not get the update: ${error}`,
+    unsupported: 'Updates work in the installed app only.',
+  }[status];
+  if (status === 'ready' && error) toast(`The update was not installed: ${error}`, { error: true, ms: 9000 });
+}
+api.update.onStatus(renderUpdate);
+$('btn-check-update').addEventListener('click', () => api.update.check());
+$('btn-update').addEventListener('click', async () => {
+  await save();
+  api.update.install().catch((err) => toast(errorText(err), { error: true }));
 });
 
 $('btn-save-key').addEventListener('click', async () => {
@@ -1912,6 +1930,7 @@ window.addEventListener('blur', save);
   await Promise.all([refreshFolders(), refreshTags()]);
   await refreshList();
   renderDrive(await api.drive.status());
+  renderUpdate(await api.update.status());
   setPane('list');
   if (state.notes.length && (isMobile ? wide.matches : layout === 'list')) await openNote(state.notes[0].id);
 })();

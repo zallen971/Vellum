@@ -105,11 +105,12 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Vellum ${{ inputs.release || github.ref_name }}
           generate_release_notes: true
-          # latest.yml and the blockmap are what the Windows app reads to update itself.
+          # latest*.yml and the blockmap are what the Windows and Linux apps read to update themselves.
           files: |
             dist/*.exe
             dist/*.exe.blockmap
             dist/latest.yml
+            dist/latest-linux.yml
             dist/*.dmg
             dist/*.AppImage
             dist/*.deb

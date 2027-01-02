@@ -355,7 +355,7 @@ async function boot() {
       onStatus: on('drive:status'),
     },
     calendar: { signIn: unavailable, signOut: nothing },
-    update: { install: nothing, onReady: never, onAvailable: never },
+    update: { status: async () => ({ status: 'unsupported' }), check: nothing, install: nothing, onStatus: never },
     settings: {
       get: async () => publicSettings(),
       set: async (patch) => {

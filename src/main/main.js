@@ -29,6 +29,7 @@ const { parseVocabulary, applyVocabulary } = require('./vocab');
 const { Calendar } = require('./calendar');
 const { hasNotes, migrate, adoptLegacyFolder } = require('./data-dir');
 const { SyncManager } = require('../shared/sync-manager');
+const { Updates } = require('./updates');
 const meetingDetect = require('./meeting-detect');
 
 const RELEASES = { owner: 'zallen971', repo: 'Vellum' };
@@ -395,44 +396,16 @@ async function pollMeetings() {
 
 // ------------------------------------------------------------------ updates
 
-function newer(a, b) {
-  const pa = String(a).replace(/^v/, '').split('.').map(Number);
-  const pb = String(b).replace(/^v/, '').split('.').map(Number);
-  for (let i = 0; i < 3; i++) {
-    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
-  }
-  return false;
-}
-
-/**
- * Windows installs updates in the background and asks to restart. macOS
- * builds are not signed with a Developer ID, which the system requires for
- * self-updating, so there the app only announces that a new version exists.
- */
-async function checkForUpdates() {
-  if (!app.isPackaged || !settings.all().autoUpdate) return;
-  try {
-    if (process.platform === 'win32') {
-      const { autoUpdater } = require('electron-updater');
-      autoUpdater.autoDownload = true;
-      autoUpdater.autoInstallOnAppQuit = true;
-      autoUpdater.on('error', () => {});
-      autoUpdater.on('update-downloaded', (info) => send('update:ready', { version: info.version }));
-      await autoUpdater.checkForUpdates();
-    } else {
-      const res = await net.fetch(`https://api.github.com/repos/${RELEASES.owner}/${RELEASES.repo}/releases/latest`, {
-        headers: { Accept: 'application/vnd.github+json' },
-      });
-      if (!res.ok) return;
-      const rel = await res.json();
-      if (rel.tag_name && newer(rel.tag_name, app.getVersion())) {
-        send('update:available', { version: String(rel.tag_name).replace(/^v/, ''), url: rel.html_url });
-      }
-    }
-  } catch {
-    // offline, or releases are not reachable: try again next launch
-  }
-}
+const updates = new Updates({
+  app,
+  fetch: (...args) => net.fetch(...args),
+  openPath: (file) => shell.openPath(file),
+  repo: `${RELEASES.owner}/${RELEASES.repo}`,
+  onState: (state) => {
+    if (state.error) quitting = false; // installing did not go ahead
+    send('update:status', state);
+  },
+});
 
 // --------------------------------------------------------------------- IPC
 
@@ -661,9 +634,15 @@ function registerIpc() {
     store.update(id, { qa: [] }, { touch: false });
   });
 
-  handle('update:install', () => {
+  handle('update:status', () => updates.state);
+  handle('update:check', () => updates.check());
+  handle('update:install', async () => {
+    if (rec.active) throw new Error('Stop the recording before updating.');
     quitting = true;
-    require('electron-updater').autoUpdater.quitAndInstall();
+    await updates.install().catch((err) => {
+      quitting = false;
+      throw err;
+    });
   });
 
   handle('app:openExternal', (url) => {
@@ -864,7 +843,9 @@ app.whenReady().then(() => {
   registerShortcut();
   detectTimer = setInterval(pollMeetings, 5000);
   driveSync.start();
-  setTimeout(checkForUpdates, 8000);
+  const autoUpdate = () => settings.all().autoUpdate && updates.check();
+  setTimeout(autoUpdate, 8000);
+  setInterval(autoUpdate, 6 * 3600 * 1000); // the app often stays open in the tray for days
 
   app.on('activate', showWindow);
 });

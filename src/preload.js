@@ -42,7 +42,7 @@ contextBridge.exposeInMainWorld('api', {
     onStatus: on('drive:status'),
   },
   calendar: { signIn: invoke('calendar:signIn'), signOut: invoke('calendar:signOut') },
-  update: { install: invoke('update:install'), onReady: on('update:ready'), onAvailable: on('update:available') },
+  update: { status: invoke('update:status'), check: invoke('update:check'), install: invoke('update:install'), onStatus: on('update:status') },
   settings: {
     get: invoke('settings:get'),
     set: invoke('settings:set'),

@@ -636,3 +636,24 @@ test('canvas notes: drawings are kept safe and searchable', () => {
   assert.equal(store.get(conflict.copyId).canvas.elements[0].x, 2);
   assert.equal(NoteStore.same(store.get(id), store.get(conflict.copyId)), false);
 });
+
+test('updates on macOS: the right file is downloaded and checked', async () => {
+  const { downloadMac } = require('../src/main/updates');
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'noteapp-')), 'update');
+  const bytes = Buffer.from('a disk image');
+  const sha = require('crypto').createHash('sha256').update(bytes).digest('hex');
+  const run = (tag, digest, arch = 'arm64') => downloadMac({
+    repo: 'o/r', current: '1.9.0', arch, dir, onProgress: () => {},
+    fetch: async (url) => (url.endsWith('/latest')
+      ? Response.json({ tag_name: tag, assets: [{ name: `Vellum-${tag.slice(1)}-arm64.dmg`, size: bytes.length, digest, browser_download_url: 'https://x/dmg' }] })
+      : new Response(bytes)),
+  });
+  const got = await run('v1.10.0', `sha256:${sha}`);
+  assert.equal(got.version, '1.10.0');
+  assert.deepEqual(fs.readFileSync(got.file), bytes);
+  assert.equal(await run('v1.9.0', `sha256:${sha}`), null, 'same version');
+  assert.equal(await run('v1.10.0', `sha256:${sha}`, 'x64'), null, 'no file for this Mac yet');
+  await assert.rejects(run('v1.10.0', `sha256:${'0'.repeat(64)}`), /damaged/);
+  assert.deepEqual(fs.readdirSync(dir), [], 'a damaged file is not kept');
+  await assert.rejects(run('v1.10.0', null), /verified/);
+});

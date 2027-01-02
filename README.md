@@ -113,11 +113,17 @@ by location and company policy.
 
 ### Updates
 
-- **Windows** installs new versions in the background and offers to restart.
-- **macOS** shows a banner with a download link when a new version exists
-  (self-updating on macOS requires an Apple Developer ID signature).
+New versions are downloaded in the background. When one is ready, a button
+appears above **Settings**. You can also use **Settings → Updates → Check for
+updates**.
 
-Both read this repository's GitHub Releases, which only works while the
+- **Windows** and **Linux**: **Restart to update** installs it and reopens
+  Vellum. The `.deb` version asks for your password first.
+- **macOS**: **Install** closes Vellum and opens the new version; drag it to
+  Applications (replacing a running app by itself requires an Apple Developer
+  ID signature).
+
+They read this repository's GitHub Releases, which only works while the
 repository is **public**. If it is private, turn the option off in Settings
 and install new versions by hand.
 

@@ -29,6 +29,7 @@
     <div class="spacer"></div>
     <button id="sync-status" class="link small" hidden></button>
     <div id="meeting-status" class="muted small"></div>
+    <button id="btn-update" class="btn primary" hidden></button>
     <button id="btn-settings" class="btn ghost">Settings</button>
   </aside>
 
@@ -218,7 +219,8 @@
 
     <div class="desktop-only">
     <h3>Updates</h3>
-    <label class="row check"><input type="checkbox" id="set-auto-update"><span id="set-auto-update-label">Check for new versions</span></label>
+    <label class="row check"><input type="checkbox" id="set-auto-update"><span>Download new versions automatically</span></label>
+    <div class="row"><span id="update-status" class="muted small" role="status"></span><button id="btn-check-update" class="btn small-btn" type="button">Check for updates</button></div>
     </div>
     <div class="muted small" id="about"></div>
   </div>
