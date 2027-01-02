@@ -236,6 +236,27 @@ const path = require('path');
   await page.keyboard.type('Ship the transcription feature');
   await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 2 && document.querySelector('#note-list li .s').textContent.includes('Ship'));
 
+  // every note is a Markdown file; an edit to the file shows up in the open note
+  const mdFile = path.join(userData, 'Markdown', 'Quarterly plan.md');
+  const until = async (what, fn) => {
+    for (let i = 0; i < 60; i++) {
+      if (fn()) return;
+      await page.waitForTimeout(250);
+    }
+    throw new Error(`Timed out: ${what}`);
+  };
+  await until('the note is written', () => fs.existsSync(mdFile) && /\nShip the transcription feature\n$/.test(fs.readFileSync(mdFile, 'utf8')));
+  await page.waitForTimeout(1000); // longer than the autosave delay
+  fs.writeFileSync(mdFile, fs.readFileSync(mdFile, 'utf8').replace('feature', 'feature\n- [ ] **Tell** everyone'));
+  fs.utimesSync(mdFile, new Date(Date.now() - 60000), new Date(Date.now() - 60000)); // as if edited a minute ago
+  await page.waitForSelector('.ql-editor li[data-list=unchecked]:has-text("Tell everyone")', { timeout: 15000 });
+  assert.equal(await page.textContent('.ql-editor strong'), 'Tell');
+  await page.click('.ql-editor li');
+  await page.keyboard.press('End');
+  await page.keyboard.type(' today');
+  await until('the file follows', () => /\n- \[ \] \*\*Tell\*\* everyone today\n$/.test(fs.readFileSync(mdFile, 'utf8')));
+  assert.equal(await page.locator('#note-list li').count(), 2, 'no conflict copies');
+
   // search hits body text
   await page.fill('#search', 'oranges');
   await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 1);

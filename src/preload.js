@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('api', {
     choose: invoke('data:choose'),
     reset: invoke('data:reset'),
     reveal: invoke('data:reveal'),
+    markdown: invoke('data:markdown'),
     onChanged: on('data:changed'),
   },
   drive: {

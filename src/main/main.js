@@ -22,6 +22,7 @@ const {
   nativeTheme,
 } = require('electron');
 const { NoteStore } = require('./store');
+const { MarkdownFolder } = require('./markdown-folder');
 const { Settings } = require('./settings');
 const { ModelManager } = require('./models');
 const { WavWriter, serveFile } = require('./audio-file');
@@ -104,7 +105,10 @@ let watchTimer = null;
 /** Checks for notes changed by a sync service and tells the window if any were. */
 function syncFromDisk() {
   try {
-    if (store.refresh()) send('data:changed');
+    if (store.refresh()) {
+      send('data:changed');
+      markdownSoon();
+    }
   } catch {
     // folder temporarily unavailable
   }
@@ -136,6 +140,47 @@ function openStore() {
     store = new NoteStore(path.join(dir, 'notes'));
   }
   watchStore();
+  markdown = new MarkdownFolder(store);
+  store.onWrite = () => markdownSoon();
+  markdownSoon();
+}
+
+// --------------------------------------------------- notes as Markdown files
+
+let markdown = null;
+let markdownTimer = null;
+let markdownWatcher = null;
+
+/** Exchanges changes between the notes and their Markdown files. */
+function syncMarkdown(options) {
+  clearTimeout(markdownTimer);
+  markdownTimer = null;
+  const folder = markdown;
+  try {
+    const { changed, pending } = folder.sync(options);
+    if (changed) {
+      send('data:changed');
+      driveSync.schedule();
+    }
+    if (pending) markdownSoon(5000);
+  } catch (err) {
+    folder.error = err.message;
+  }
+  if (markdownWatcher && markdownWatcher.root === folder.root) return;
+  if (markdownWatcher) markdownWatcher.close();
+  markdownWatcher = null;
+  try {
+    // As in watchStore, the window's focus event is the fallback.
+    markdownWatcher = fs.watch(folder.root, { recursive: true }, () => markdownSoon());
+    markdownWatcher.root = folder.root;
+    markdownWatcher.on('error', () => {});
+  } catch {
+    // not supported on this drive
+  }
+}
+
+function markdownSoon(delay = 2000) {
+  if (!markdownTimer) markdownTimer = setTimeout(syncMarkdown, delay);
 }
 
 /** Moves the notes to another folder (for example one synced by OneDrive). */
@@ -482,6 +527,7 @@ function publicSettings() {
     hasGoogleSecret: !!settings.getSecret('google-secret'),
     dataDir: dataDir(),
     dataDirIsDefault: !s.dataDir,
+    markdownError: markdown.error,
     platform: process.platform,
     version: app.getVersion(),
     shortcutLabel: GLOBAL_SHORTCUT.replace('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl'),
@@ -545,6 +591,10 @@ function registerIpc() {
   });
   handle('data:reset', () => ({ ...moveDataDir(app.getPath('userData')), settings: publicSettings() }));
   handle('data:reveal', () => shell.openPath(dataDir()));
+  handle('data:markdown', () => {
+    syncMarkdown();
+    return shell.openPath(markdown.root);
+  });
 
   handle('drive:status', () => driveSync.getStatus());
   handle('drive:signIn', async (creds) => {
@@ -782,6 +832,8 @@ function createWindow() {
   // Notes synced from another computer show up when the window regains focus.
   win.on('focus', () => {
     syncFromDisk();
+    // Whoever returns from another app has stopped typing there.
+    setTimeout(() => syncMarkdown({ quiet: 1000 }), 300);
   });
   win.on('close', (e) => {
     if (!rec.active || quitting) return;
@@ -852,7 +904,11 @@ app.whenReady().then(() => {
   app.on('activate', showWindow);
 });
 
-app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  if (store) syncMarkdown({ quiet: 1000 });
+  clearTimeout(markdownTimer);
+});
 
 app.on('window-all-closed', () => {
   clearInterval(detectTimer);

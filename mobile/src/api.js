@@ -333,7 +333,7 @@ async function boot() {
       remove: changing((id) => store.deleteFolder(id)),
     },
     tags: { list: reading(() => store.listTags()) },
-    data: { choose: unavailable, reset: unavailable, reveal: nothing, onChanged: on('data:changed') },
+    data: { choose: unavailable, reset: unavailable, reveal: nothing, markdown: nothing, onChanged: on('data:changed') },
     drive: {
       status: async () => sync.getStatus(),
       signIn: async (creds) => {

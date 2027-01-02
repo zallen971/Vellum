@@ -16,6 +16,8 @@ Google Drive.
 - Canvas notes for diagrams, wireframes and sketches, drawn with
   [Excalidraw](https://github.com/excalidraw/excalidraw), with a picture of the
   drawing on the card. The words on a canvas are included in search.
+- Every note is also a Markdown file that other apps can open and edit
+  ([details](#notes-as-markdown-files)).
 - Links between notes: type `[[` and pick a note. Each note shows what it links to
   and what links to it, renaming a note updates the links, and **Graph** shows all
   notes and their links as a map.
@@ -405,8 +407,35 @@ Compare the two, keep what you need, and delete the other. Pinning, labels,
 folders and transcript lines never cause a conflict copy; only differing edits
 to a note's title or text do.
 
-The folder contains `notes/` (one file per note), `folders.json`, and `audio/`
-if you keep recordings.
+The folder contains `notes/` (one file per note), `folders.json`, `Markdown/`
+(see below), and `audio/` if you keep recordings.
+
+## Notes as Markdown files
+
+On a computer, every note is also a `.md` file in the `Markdown` folder, with
+your folders as folders and pictures in `attachments`. **Settings → Storage and
+backup → Open Markdown folder** opens it. You can use the files with any other
+app, for example as an Obsidian vault:
+
+- **Edit** a file, including its tags at the top, and the note changes. Vellum
+  reads a file once it has been left alone for about ten seconds, or as soon as
+  you switch back to Vellum.
+- **Rename or move** a file and the note's title or folder changes. Links to it
+  in other notes follow.
+- **Add** a `.md` file and it becomes a note. Folders inside folders are
+  flattened to the outermost one.
+- **Deleting** a file does not delete the note; the file comes back. Delete the
+  note in Vellum instead.
+
+If a note was changed both in Vellum and in its file, Vellum's version stays and
+the file's text becomes a separate note, **"<title> (edited in another app)"**.
+
+Vellum also keeps its own exact copy in `notes/`, because Markdown cannot hold
+everything. Canvases and meeting transcripts appear in the files as a copy for
+reading, and changes to that part are not read back. Trash has no files. Before
+the folder is made for the first time, all notes are copied to
+**Backup before Markdown** in the same place. The phone apps do not have these
+files; edits reach them through Google Drive sync.
 
 ## Privacy
 

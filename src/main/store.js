@@ -23,7 +23,9 @@ class NoteStore extends NoteCore {
     this.folders = [];
     this.foldersMtime = -1;
     this.conflicts = [];
+    this.elsewhere = new Map(); // note id -> when a change by another computer arrived
     this.refresh();
+    this.elsewhere.clear();
   }
 
   /** A fingerprint of the file's current state; changes whenever anyone rewrites it. */
@@ -82,6 +84,7 @@ class NoteStore extends NoteCore {
         if (!n || n.id !== id) continue;
         this.notes.set(id, n);
         this.mtimes.set(id, mtime);
+        this.elsewhere.set(id, Date.now());
         changed = true;
       } catch {
         // An unreadable (possibly half-synced) file is left untouched and skipped.
@@ -144,7 +147,12 @@ class NoteStore extends NoteCore {
     fs.writeFileSync(tmp, JSON.stringify(note));
     fs.renameSync(tmp, file);
     this.mtimes.set(note.id, NoteStore._mtime(file));
+    this.elsewhere.delete(note.id);
+    this.onWrite();
   }
+
+  /** Called after every change made here; the app sets it. */
+  onWrite() {}
 
   /** The note as it is on disk right now, in case another computer changed it. */
   _fresh(id) {
@@ -168,6 +176,7 @@ class NoteStore extends NoteCore {
   _unlink(id) {
     this.mtimes.delete(id);
     fs.rmSync(this._file(id), { force: true });
+    this.onWrite();
   }
 
   _writeFolders() {
@@ -175,6 +184,7 @@ class NoteStore extends NoteCore {
     fs.writeFileSync(tmp, JSON.stringify(this.folders));
     fs.renameSync(tmp, this.foldersFile);
     this.foldersMtime = NoteStore._mtime(this.foldersFile);
+    this.onWrite();
   }
 }
 

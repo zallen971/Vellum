@@ -20,7 +20,7 @@ function migrate(current, target) {
   fs.mkdirSync(target, { recursive: true });
   const adopted = hasNotes(target);
   if (!adopted) {
-    for (const name of ['notes', 'audio', 'folders.json']) {
+    for (const name of ['notes', 'audio', 'folders.json', 'Markdown']) {
       const from = path.join(current, name);
       if (fs.existsSync(from)) fs.cpSync(from, path.join(target, name), { recursive: true });
     }

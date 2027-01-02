@@ -194,9 +194,12 @@
     <label class="row check"><input type="checkbox" id="set-calendar-titles"><span>Use the calendar meeting name for new recordings</span></label>
 
     <h3>Storage and backup</h3>
-    <p class="muted small">Notes are files in the folder below. To back them up or use them on a second computer, move them into a folder synced by OneDrive or a similar service. Avoid editing on two computers at the same moment.</p>
+    <p class="muted small">Your notes are in the folder below. To back them up or use them on a second computer, move them into a folder synced by OneDrive or a similar service. Avoid editing on two computers at the same moment.</p>
     <div class="row"><span id="data-dir" class="small path"></span></div>
     <div class="row"><span class="key-row"><button id="btn-data-choose" class="btn small-btn">Move notes…</button><button id="btn-data-reveal" class="link">Show folder</button><button id="btn-data-reset" class="link" hidden>Move back to default</button></span></div>
+    <p class="muted small">Every note is also a Markdown file. You can edit, rename, move and add files there with other apps, and Vellum picks up the changes. To delete a note, delete it in Vellum.</p>
+    <p id="markdown-error" class="small" role="status" hidden></p>
+    <div class="row"><button id="btn-data-markdown" class="btn small-btn">Open Markdown folder</button></div>
 
     </div>
     <h3>AI summaries and questions</h3>

@@ -17,6 +17,8 @@ function newRev() {
 const COLORS = ['', 'lilac', 'butter', 'mint', 'sky', 'rose'];
 
 class NoteCore {
+  static COLORS = COLORS;
+
   constructor() {
     this.notes = new Map();
     this.folders = [];
@@ -173,7 +175,7 @@ class NoteCore {
         this.conflicts.push({ id, copyId: copy.id });
       }
     }
-    for (const k of ['title', 'content', 'text', 'canvas', 'thumb', 'pinned', 'trashed', 'meeting', 'transcript', 'kind']) {
+    for (const k of ['title', 'content', 'text', 'canvas', 'thumb', 'pinned', 'trashed', 'meeting', 'transcript', 'kind', 'props']) {
       if (k in patch) note[k] = patch[k];
     }
     if ('folderId' in patch) note.folderId = this.validFolder(patch.folderId);

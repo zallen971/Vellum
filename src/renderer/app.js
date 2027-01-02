@@ -2029,6 +2029,8 @@ $('btn-ms-signout').addEventListener('click', async () => {
 function syncStorageUi() {
   $('data-dir').textContent = state.settings.dataDir;
   $('btn-data-reset').hidden = state.settings.dataDirIsDefault;
+  $('markdown-error').hidden = !state.settings.markdownError;
+  $('markdown-error').textContent = state.settings.markdownError ? `A Markdown file could not be updated. ${state.settings.markdownError}` : '';
 }
 
 async function afterDataMove(out) {
@@ -2054,6 +2056,7 @@ $('btn-data-reset').addEventListener('click', async () => {
   }
 });
 $('btn-data-reveal').addEventListener('click', () => api.data.reveal());
+$('btn-data-markdown').addEventListener('click', () => api.data.markdown());
 
 // The note files changed underneath us (folder moved, or synced from another computer).
 api.data.onChanged(async () => {

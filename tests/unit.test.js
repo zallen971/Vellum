@@ -698,3 +698,162 @@ test('links between notes: resolving, renaming, graph', async () => {
   for (let i = 0; i < 40; i++) for (let j = 0; j < i; j++) assert.ok(gap(i, j) > 10, 'no two notes on one spot');
   assert.deepEqual(layout(0, []), []);
 });
+
+test('Markdown: every kind of line survives being written and read', () => {
+  const { toLines, toDelta, toMarkdown, fromMarkdown, mergeEdit } = require('../src/shared/markdown');
+  const ops = [
+    { insert: 'Plan' }, { insert: '\n', attributes: { header: 1 } },
+    { insert: 'Some ' }, { insert: 'bold', attributes: { bold: true } }, { insert: ', ' }, { insert: 'both', attributes: { bold: true, italic: true } },
+    { insert: 's', attributes: { italic: true } }, { insert: ' and ' }, { insert: 'a link', attributes: { link: 'https://a.b/c_(d)' } }, { insert: ' ' },
+    { insert: 'x `y`', attributes: { code: true } }, { insert: ' ' }, { insert: 'u', attributes: { underline: true } },
+    { insert: '\n\n# not a heading, 2 * 3 * 4, snake_case, _this_, C:\\Users\\me, [[Other note]] <u>\n1. typed, not a list\n- same\n' },
+    { insert: 'One' }, { insert: '\n', attributes: { list: 'ordered' } }, { insert: 'Inner' }, { insert: '\n', attributes: { list: 'bullet', indent: 1 } },
+    { insert: 'Two' }, { insert: '\n', attributes: { list: 'ordered' } }, { insert: 'Done' }, { insert: '\n', attributes: { list: 'checked' } },
+    { insert: 'Open' }, { insert: '\n', attributes: { list: 'unchecked' } }, { insert: 'Said' }, { insert: '\n', attributes: { blockquote: true } },
+    { insert: '  if (a) {\n```' }, { insert: '\n', attributes: { 'code-block': true } }, { insert: 'End\n' },
+  ];
+  const lines = toLines({ ops });
+  const md = toMarkdown(lines);
+  assert.match(md, /^# Plan\nSome \*\*bold\*\*, \*\*_?/);
+  assert.match(md, /\[\[Other note\]\]/, 'links between notes stay readable');
+  assert.deepEqual(toLines(toDelta(fromMarkdown(md))).map((l) => l.attrs.list || l.attrs.header || ''), lines.map((l) => l.attrs.list || l.attrs.header || ''));
+  assert.equal(toMarkdown(fromMarkdown(md)), md);
+  const words = (ls) => ls.map((l) => l.ops.map((o) => o.insert).join(''));
+  assert.deepEqual(words(fromMarkdown(md)), words(lines));
+
+  // What other apps write.
+  const kinds = (t) => fromMarkdown(t).map((l) => [l.ops.map((o) => o.insert).join(''), l.attrs]);
+  assert.deepEqual(kinds('* a\n  * b\n    1) c\n* d\n-\n---'), [['a', { list: 'bullet' }], ['b', { list: 'bullet', indent: 1 }], ['c', { list: 'ordered', indent: 2 }], ['d', { list: 'bullet' }], ['', { list: 'bullet' }], ['---', {}]]);
+  assert.deepEqual(fromMarkdown('***x*** *y* __z__')[0].ops.filter((o) => o.attributes).map((o) => Object.keys(o.attributes).join()), ['bold,italic', 'italic', 'bold']);
+
+  // Lines nobody touched keep what Markdown cannot say, here a color.
+  const red = toLines({ ops: [{ insert: 'red', attributes: { color: '#f00' } }, { insert: '\nblue\nlast\n' }] });
+  const before = toMarkdown(red);
+  assert.deepEqual(toDelta(mergeEdit(red, before, before.replace('blue', '**green**'))).ops, [
+    { insert: 'red', attributes: { color: '#f00' } }, { insert: '\n' }, { insert: 'green', attributes: { bold: true } }, { insert: '\nlast\n' },
+  ]);
+});
+
+test('Markdown folder: edits, renames, moves, new files, conflicts, deletes', () => {
+  const { MarkdownFolder } = require('../src/main/markdown-folder');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'noteapp-'));
+  const store = new NoteStore(path.join(base, 'notes'));
+  const root = path.join(base, 'Markdown');
+  const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const work = store.createFolder('Work');
+  const a = store.create({ title: 'Plan: A/B', folderId: work.id, tags: ['home', '2027'] });
+  store.update(a.id, { content: { ops: [{ insert: 'First\nSecond\n' }, { insert: { image: `data:image/png;base64,${pixel}` } }, { insert: '\n' }] }, text: 'First\nSecond' });
+  const b = store.create({ title: 'Other', text: 'See [[Plan: A/B]]', content: { ops: [{ insert: 'See [[Plan: A/B]]\n' }] } });
+  const twin = store.create({ title: 'other' });
+  store.create({ title: 'Call', kind: 'meeting', meeting: { source: 'Zoom meeting', startedAt: 1767312000000 }, transcript: [{ id: 's0', start: 4, speaker: 'me', text: 'Hello <!-- there' }] });
+  const md = new MarkdownFolder(store, { quiet: 0 });
+  const files = () => fs.readdirSync(root, { recursive: true }).map((f) => f.replace(/\\/g, '/')).filter((f) => /\.\w+$/.test(f)).sort();
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const write = (f, text) => (fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }), fs.writeFileSync(path.join(root, f), text));
+  const sync = () => {
+    const out = md.sync();
+    assert.equal(md.error, '');
+    return out;
+  };
+  const quietly = () => assert.deepEqual(md.sync(), { changed: false, pending: false });
+
+  sync();
+  const twinFile = files().find((f) => /^other [a-f0-9]{6}\.md$/i.test(f));
+  const picture = files().find((f) => f.startsWith('attachments/'));
+  assert.ok(twinFile && picture);
+  assert.deepEqual(files(), ['Call.md', 'Other.md', 'Work/Plan A B.md', twinFile, picture].sort());
+  assert.match(read('Work/Plan A B.md'), /title: "Plan: A\/B"[^]*tags: \[home, "2027"\][^]*First\nSecond\n!\[\]\(\.\.\/attachments\/\w+\.png\)\n$/);
+  assert.match(read('Call.md'), /\[00:04\] Me: Hello/);
+  const backup = fs.readdirSync(base).find((f) => f.startsWith('Backup before Markdown'));
+  assert.equal(fs.readdirSync(path.join(base, backup, 'notes')).length, 4);
+  quietly();
+
+  // An edit made elsewhere; the picture and the rest stay as they were.
+  write('Work/Plan A B.md', read('Work/Plan A B.md').replace('Second', 'Second, **edited**').replace('tags: [home, "2027"]', 'aliases:\n  - plan\ntags:\n  - home\n  - new').replace(/\n/g, '\r\n'));
+  assert.equal(sync().changed, true);
+  let n = store.get(a.id);
+  assert.equal(n.text, 'First\nSecond, edited');
+  assert.equal(n.title, 'Plan: A/B');
+  assert.deepEqual(n.tags, ['home', 'new']);
+  assert.equal(n.content.ops.find((o) => o.insert.image).insert.image, `data:image/png;base64,${pixel}`);
+  assert.match(read('Work/Plan A B.md'), /aliases:\n {2}- plan/, 'properties of other apps are kept');
+  quietly();
+
+  // Renamed and moved: title, folder and links to it follow.
+  write('Home/x.tmp.txt', '');
+  fs.renameSync(path.join(root, 'Work/Plan A B.md'), path.join(root, 'Home/New plan.md'));
+  sync();
+  n = store.get(a.id);
+  assert.equal(n.title, 'New plan');
+  assert.equal(store.folders.find((f) => f.id === n.folderId).name, 'Home');
+  assert.equal(store.get(b.id).text, 'See [[New plan]]');
+  assert.match(read('Other.md'), /\[\[New plan\]\]/);
+  quietly();
+
+  // Renamed in Vellum: the file follows, and no second one is left.
+  store.update(a.id, { title: 'Plan', folderId: null });
+  sync();
+  assert.ok(files().includes('Plan.md') && !files().includes('Home/New plan.md'));
+  quietly();
+
+  // Changed in both places: both are kept.
+  write('Plan.md', read('Plan.md').replace('First', 'First, over there'));
+  store.update(a.id, { content: { ops: [{ insert: 'First, in Vellum\n' }] }, text: 'First, in Vellum' });
+  sync();
+  assert.equal(store.get(a.id).text, 'First, in Vellum');
+  assert.match(store.all().find((x) => x.title === 'Plan (edited in another app)').text, /^First, over there/);
+  quietly();
+
+  // New files, with a picture of their own, and a copied file.
+  write('Recipes/pic one.png', Buffer.from(pixel, 'base64'));
+  write('Recipes/Soup.md', '---\ntags: food\n---\nBoil it\n![s](pic%20one.png)\n![no](../../notes/secret.png)\n![web](https://a.b/c.png)');
+  fs.copyFileSync(path.join(root, 'Other.md'), path.join(root, 'Other - Copy.md'));
+  sync();
+  const soup = store.all().find((x) => x.title === 'Soup');
+  assert.deepEqual(soup.tags, ['food']);
+  assert.equal(soup.content.ops.filter((o) => o.insert.image).length, 1);
+  assert.match(soup.text, /!\[no\]\(\.\.\/\.\.\/notes\/secret\.png\)\n!\[web\]/, 'pictures outside the folder are not read');
+  assert.equal(store.all().find((x) => x.title === 'Other - Copy').text, 'See [[New plan]]');
+  assert.ok(store.all().every((x) => x.id === b.id || x.title !== 'Other'));
+  quietly();
+
+  // A deleted file comes back; a note deleted in Vellum takes its file with it, and Undo returns it.
+  fs.rmSync(path.join(root, 'Other.md'));
+  sync();
+  assert.ok(files().includes('Other.md'));
+  store.update(b.id, { trashed: true });
+  sync();
+  assert.ok(!files().includes('Other.md'));
+  store.update(b.id, { trashed: false });
+  sync();
+  store.remove(b.id);
+  sync();
+  assert.ok(!files().includes('Other.md') && !store.get(b.id));
+  quietly();
+
+  // While a file is being typed in, it is left alone.
+  md.quiet = 60000;
+  write('Plan.md', read('Plan.md').replace('in Vellum', 'half a wo'));
+  store.update(a.id, { pinned: true });
+  assert.deepEqual(md.sync(), { changed: false, pending: true });
+  assert.match(read('Plan.md'), /half a wo/);
+  assert.equal(md.sync({ quiet: 0 }).changed, true);
+  assert.equal(store.get(a.id).text, 'First, half a wo');
+  assert.equal(store.get(a.id).pinned, true);
+  md.quiet = 0;
+  sync();
+
+  // A second computer on the same folder changes nothing, and waits for the first to write its own changes.
+  const store2 = new NoteStore(path.join(base, 'notes'));
+  const md2 = new MarkdownFolder(store2, { quiet: 0 });
+  const was = files().map((f) => read(f));
+  assert.deepEqual(md2.sync(), { changed: false, pending: false });
+  assert.deepEqual(files().map((f) => read(f)), was);
+  store.update(twin.id, { title: 'Renamed' });
+  store2.refresh();
+  assert.deepEqual(md2.sync(), { changed: false, pending: true });
+  sync();
+  assert.deepEqual(md2.sync().changed, false);
+  assert.equal(store2.all().length, store.all().length);
+  assert.ok(files().includes('Renamed.md'));
+});
