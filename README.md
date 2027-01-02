@@ -506,7 +506,7 @@ live unless you move them.
 ### Signing
 
 The Mac app is built unsigned. It is signed and notarized when the repository
-has a variable `SIGN_MAC` with the value `true` and these secrets, both under
+has a variable (or secret) `SIGN_MAC` with the value `true` and these secrets, both under
 **Settings → Secrets and variables → Actions**. This needs a paid Apple Developer
 Program membership; the certificate can only be made by its Account Holder.
 

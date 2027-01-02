@@ -17,6 +17,9 @@ on:
 permissions:
   contents: write
 
+env:
+  SIGN_MAC: ${{ vars.SIGN_MAC || secrets.SIGN_MAC }}
+
 jobs:
   build:
     name: ${{ matrix.name }}
@@ -42,10 +45,14 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Say why the Mac app is not signed
+        if: runner.os == 'macOS' && env.SIGN_MAC != 'true'
+        run: echo "::notice::Mac signing is off. SIGN_MAC is ${{ vars.SIGN_MAC && 'a variable, but not true' || secrets.SIGN_MAC && 'a secret, but not true' || 'not set for this repository' }}."
+
       # Signing takes minutes before Apple sees the account, so a wrong secret is
       # found here. The log is public: it says what is wrong, not the value.
       - name: Check the Apple account (macOS)
-        if: runner.os == 'macOS' && vars.SIGN_MAC == 'true'
+        if: runner.os == 'macOS' && env.SIGN_MAC == 'true'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
@@ -79,15 +86,15 @@ jobs:
 
       - run: npm test
 
-      # With the variable SIGN_MAC and the Apple secrets (see "Signing" in the
+      # With SIGN_MAC and the Apple secrets (see "Signing" in the
       # README) the Mac app is signed and notarized, and can then update itself.
       - name: Build installers
         env:
-          CSC_LINK: ${{ runner.os == 'macOS' && vars.SIGN_MAC == 'true' && secrets.MAC_CERTIFICATE || '' }}
-          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && vars.SIGN_MAC == 'true' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
-          APPLE_ID: ${{ runner.os == 'macOS' && vars.SIGN_MAC == 'true' && secrets.APPLE_ID || '' }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && vars.SIGN_MAC == 'true' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && vars.SIGN_MAC == 'true' && secrets.APPLE_TEAM_ID || '' }}
+          CSC_LINK: ${{ runner.os == 'macOS' && env.SIGN_MAC == 'true' && secrets.MAC_CERTIFICATE || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && env.SIGN_MAC == 'true' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && env.SIGN_MAC == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && env.SIGN_MAC == 'true' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && env.SIGN_MAC == 'true' && secrets.APPLE_TEAM_ID || '' }}
         run: |
           # electron-builder takes an empty CSC_LINK for a file name.
           [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
@@ -96,7 +103,7 @@ jobs:
           [ -n "$APPLE_TEAM_ID" ] || rm -f dist/*.zip dist/*.zip.blockmap dist/latest-mac.yml
 
       - name: Check that macOS accepts the signed app
-        if: runner.os == 'macOS' && vars.SIGN_MAC == 'true'
+        if: runner.os == 'macOS' && env.SIGN_MAC == 'true'
         run: |
           for app in dist/mac*/Vellum.app; do
             codesign --verify --deep --strict "$app"
@@ -119,7 +126,7 @@ jobs:
           ${{ matrix.display }} node tests/e2e.js
 
       - name: Update an older signed app to this one (macOS test builds)
-        if: runner.os == 'macOS' && vars.SIGN_MAC == 'true' && github.event_name == 'workflow_dispatch' && inputs.release == ''
+        if: runner.os == 'macOS' && env.SIGN_MAC == 'true' && github.event_name == 'workflow_dispatch' && inputs.release == ''
         timeout-minutes: 15
         env:
           CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
