@@ -21,10 +21,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
       - run: |
-          xcodebuild -version; xcrun --sdk iphoneos --show-sdk-version; ls /Applications | grep -i xcode
-          xcrun simctl list runtimes; xcrun simctl list devicetypes | grep -i duo; xcrun simctl list devices | grep -i duo
-          xcrun simctl help; xcrun simctl help ui; xcrun simctl help io
-          ls "$(xcode-select -p)/usr/bin" | tr '\n' ' '; ls "$(xcode-select -p)/Applications" "$(xcode-select -p)/../Applications" 2>/dev/null
+          xcodebuild -version
+          xcrun simctl list devices | grep -i duo
       - run: npm ci
         working-directory: mobile
       - run: |

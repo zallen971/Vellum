@@ -21,8 +21,17 @@ for _ in $(seq 120); do
   grep -q 'TOUR READY' shots/log.txt && break
   sleep 1
 done
-xcrun simctl io "$id" enumerate > shots/screens.txt 2>&1
-xcrun simctl ui "$id" > shots/ui.txt 2>&1
 grep TOUR shots/log.txt | cut -c1-1800
-cat shots/screens.txt shots/ui.txt
+xcrun simctl io "$id" enumerate | tee shots/screens.txt | grep -iE 'screen|display|class|power|size|name|UUID' | head -80
+# Apple offers no command that folds the simulator. Switching a screen's power
+# is the nearest one, so see what the app is told then.
+grep -oE 'Screen ID: *[0-9]+|screenID[^0-9]*[0-9]+' shots/screens.txt | grep -oE '[0-9]+$' | sort -u | while read -r n; do
+  xcrun simctl io "$id" screenshot --display="$n" "shots/screen-$n.png"
+done
+before=$(grep -c TOUR shots/log.txt)
+for state in off on; do
+  xcrun simctl io "$id" screenConfig power $state; sleep 4
+  xcrun simctl io "$id" screenshot "shots/power-$state.png"
+done
+tail -n +"$((before + 1))" <(grep TOUR shots/log.txt) | cut -c1-1800
 grep -q 'TOUR READY' shots/log.txt
