@@ -63,7 +63,7 @@ const path = require('path');
   await page.fill('#tag-input', 'Shopping');
   await page.keyboard.press('Enter');
   await page.waitForSelector('#tags button:has-text("shopping")');
-  await page.click('#btn-back');
+  await page.click('#btn-notes');
   await count(3);
   assert.equal(await page.locator('#editor-topbar').isVisible(), false);
   await card('Hardware store').locator('.check input').nth(0).click();
@@ -144,7 +144,7 @@ const path = require('path');
     if (ext === 'md') assert.match(fs.readFileSync(file, 'utf8'), /# Login page\s+Sign in/);
     else assert.ok(fs.statSync(file).size > 3000, `${ext} holds the drawing`);
   }
-  await page.click('#btn-back');
+  await page.click('#btn-notes');
   await page.waitForSelector('#note-list .s img[src^="data:image/png"]');
   await page.fill('#search', 'sign in');
   await count(1);
@@ -208,7 +208,7 @@ const path = require('path');
   await page.locator('#graph-svg .node[aria-label^="Kitchen plan, 2 linked"]').click();
   await opened('Kitchen plan');
   assert.equal(await page.locator('#graph').isVisible(), false);
-  await page.click('#btn-back');
+  await page.click('#btn-notes');
   for (let left = 2; left >= 0; left--) {
     await page.locator('#note-list [data-act=trash]').first().click();
     await count(left);
@@ -279,6 +279,49 @@ const path = require('path');
   await page.click('[data-filter=all]');
   await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 2);
   await shot('notes.png');
+
+  // tabs: looking through the list reuses one, an edited note keeps its own
+  const tabs = (...titles) => page.waitForFunction((want) => [...document.querySelectorAll('.note-tab .open')].map((b) => b.textContent).join('|') === want, titles.join('|'));
+  const showing = (title) => page.waitForFunction((t) => document.querySelector('#title').value === t && document.querySelector('.note-tab.active .open')?.textContent === t, title);
+  const closeTabItem = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.flatMap((i) => i.submenu.items).find((i) => i.label === 'Close Tab').click());
+  while (await page.locator('.note-tab').count()) {
+    const left = (await page.locator('.note-tab').count()) - 1;
+    await page.locator('.note-tab .close').first().click();
+    await page.waitForFunction((n) => document.querySelectorAll('.note-tab').length === n, left);
+  }
+  await page.waitForSelector('#empty-state', { state: 'visible' });
+  await page.click('#note-list li:has-text("Grocery")');
+  await tabs('Grocery list');
+  await page.click('#note-list li:has-text("Quarterly")');
+  await tabs('Quarterly plan');
+  await page.click('.ql-editor p');
+  await page.keyboard.press('End');
+  await page.keyboard.type(' by June');
+  await page.click('#note-list li:has-text("Grocery")');
+  await tabs('Quarterly plan', 'Grocery list');
+  await page.fill('#title', 'Groceries');
+  await tabs('Quarterly plan', 'Groceries');
+  await page.fill('#title', 'Grocery list');
+  await page.click('.ql-editor');
+  await page.keyboard.press('End');
+  await page.keyboard.type(' and pears');
+  await page.keyboard.press('Control+Tab'); // at once, before the autosave
+  await showing('Quarterly plan');
+  await until('the note left behind is saved', () => /and pears/.test(onDisk('Grocery list').text));
+  assert.match(onDisk('Quarterly plan').text, /by June/);
+  await page.reload();
+  await tabs('Quarterly plan', 'Grocery list');
+  await showing('Quarterly plan');
+  await closeTabItem();
+  await tabs('Grocery list');
+  await showing('Grocery list');
+  assert.equal(await page.locator('#note-list li').count(), 2, 'closing a tab keeps the note');
+  await page.click('#btn-canvases');
+  await page.waitForSelector('#list-empty:has-text("No canvases yet")');
+  await showing('Grocery list'); // stays beside the list
+  await page.click('#btn-notes');
+  await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 2);
+  await page.evaluate(() => { window.confirm = () => true; });
 
   // folders: create, file a note, new note lands in the open folder, rename, delete
   page.on('dialog', (d) => d.accept());

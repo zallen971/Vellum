@@ -102,6 +102,7 @@ class NoteCore {
     for (const n of this.notes.values()) {
       if (filter === 'trash' ? !n.trashed : n.trashed) continue;
       if (filter === 'meetings' && n.kind !== 'meeting') continue;
+      if (filter === 'canvases' && n.kind !== 'canvas') continue;
       if (filter === 'pinned' && !n.pinned) continue;
       if (filter.startsWith('folder:') && n.folderId !== filter.slice(7)) continue;
       if (filter.startsWith('tag:') && !(n.tags || []).includes(filter.slice(4))) continue;

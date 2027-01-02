@@ -2,6 +2,7 @@
 body.mobile .mobile-only { display: revert !important; }
 body.mobile .topbar.mobile-only { display: flex !important; }
 body.mobile .desktop-only,
+body.mobile #rail, body.mobile #tabs, body.mobile #sidebar svg,
 body.mobile #btn-record,
 body.mobile #btn-new,
 body.mobile #meeting-status,

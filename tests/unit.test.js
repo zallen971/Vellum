@@ -25,6 +25,7 @@ test('notes persist, search and trash', () => {
   assert.deepEqual(store.list({ query: 'BUDGET' }).map((n) => n.title), ['Alpha']);
   assert.deepEqual(store.list({ query: 'friday ship' }).map((n) => n.title), ['Beta']);
   assert.deepEqual(store.list({ filter: 'meetings' }).map((n) => n.title), ['Beta']);
+  assert.deepEqual(store.list({ filter: 'canvases' }), []);
 
   store.update(a.id, { pinned: true });
   assert.equal(store.list()[0].title, 'Alpha');

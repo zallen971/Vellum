@@ -14,6 +14,13 @@ const $ = (id) => document.getElementById(id);
 const isMobile = document.body.classList.contains('mobile');
 const wide = window.matchMedia('(min-width: 600px)');
 let contentPane = 'list';
+// A phone has no room for the icon rail; its buttons go in the menu.
+if (isMobile) {
+  $('filters').before($('btn-record'));
+  $('filters').append($('btn-canvases'), $('btn-trash'));
+  $('filters').after($('btn-graph'));
+  $('sidebar').append($('btn-settings'));
+}
 function setPane(name) {
   if (!isMobile) return;
   if (name !== 'menu') contentPane = name;
@@ -156,6 +163,7 @@ $('title').addEventListener('keydown', (e) => {
 function markDirty() {
   if (!state.note || state.note.trashed) return;
   state.dirty = true;
+  keepTab(state.note.id, $('title').value);
   clearTimeout(state.saveTimer);
   state.saveTimer = setTimeout(save, 500);
 }
@@ -452,6 +460,7 @@ function focusBody() {
 async function refreshList() {
   state.notes = await api.notes.list({ query: state.query, filter: state.filter });
   renderList();
+  updateTabTitles();
 }
 
 const COLORS = ['', 'lilac', 'butter', 'mint', 'sky', 'rose'];
@@ -620,7 +629,7 @@ function renderCards() {
   if (!state.notes.length) {
     empty.textContent = state.query
       ? 'No notes match your search.'
-      : { all: 'No notes yet.', meetings: 'No meeting notes yet.', pinned: 'No pinned notes.', trash: 'Trash is empty.' }[state.filter] || (state.filter.startsWith('tag:') ? 'No notes with this label.' : 'This folder is empty.');
+      : { all: 'No notes yet.', meetings: 'No meeting notes yet.', canvases: 'No canvases yet.', pinned: 'No pinned notes.', trash: 'Trash is empty.' }[state.filter] || (state.filter.startsWith('tag:') ? 'No notes with this label.' : 'This folder is empty.');
   }
   $('trash-bar').hidden = !(state.filter === 'trash' && state.notes.length);
   const folder = currentFolder();
@@ -633,7 +642,7 @@ function renderCards() {
 
 /** What the list is showing, for its heading. */
 function viewName() {
-  const active = document.querySelector('#filters button.active, #folders button.active .fname, #tags button.active .fname');
+  const active = document.querySelector('#filters button.active, #rail [data-filter].active, #folders button.active .fname, #tags button.active .fname');
   return active ? active.textContent : 'Notes';
 }
 
@@ -662,7 +671,7 @@ $('note-list').addEventListener('click', (e) => {
   const act = btn ? btn.dataset.act : 'open';
   const n = state.notes.find((x) => x.id === id);
   const run = {
-    open: () => openNote(id),
+    open: () => openNote(id, { browse: layout === 'list' }),
     label: () => setFilter(`tag:${btn.dataset.label}`),
     color: () => recolor(n),
     pin: () => setPinned(id, !n.pinned),
@@ -721,16 +730,28 @@ $('search').addEventListener('input', (e) => {
   }, 150);
 });
 
+/** Views with their own button on the rail; the others belong to Notes. */
+const ownView = (filter) => filter === 'canvases' || filter === 'trash';
+$('btn-notes').classList.add('active');
+$('btn-notes').addEventListener('click', () => (state.note && fullBoard() && !ownView(state.filter) ? backToList() : setFilter('all')));
+$('btn-search').addEventListener('click', () => backToSearch());
+$('rail').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-filter]');
+  if (btn) setFilter(btn.dataset.filter);
+});
+
 async function setFilter(filter, { keepNote = false } = {}) {
   await save();
   state.filter = filter;
-  for (const b of document.querySelectorAll('#filters button, #folders button, #tags button')) {
+  for (const b of document.querySelectorAll('#filters button, #rail [data-filter], #folders button, #tags button')) {
     b.classList.toggle('active', b.dataset.filter === filter);
   }
+  $('btn-notes').classList.toggle('active', !ownView(filter));
   await refreshList();
   $('pane-title').textContent = viewName();
   if (keepNote) return;
-  if (state.note && (fullBoard() || !state.notes.some((n) => n.id === state.note.id))) showNote(null);
+  // Beside the list, an open note stays in its tab.
+  if (state.note && (fullBoard() || (isMobile && !state.notes.some((n) => n.id === state.note.id)))) showNote(null);
   setPane('list');
 }
 
@@ -1116,21 +1137,167 @@ $('folder-select').addEventListener('change', async (e) => {
   if (!fullBoard() && !state.notes.some((n) => n.id === state.note.id)) showNote(null);
 });
 
+// --------------------------------------------------------------------- tabs
+
+// The notes open on a computer, one of them on screen. Clicking through the
+// list reuses one tab (`kept` is false) until its note is edited or its tab is
+// clicked, so looking around does not fill the strip.
+let tabs = []; // { id, title, kept, scroll }
+const findTab = (id) => tabs.find((t) => t.id === id);
+
+function addTab(note, browse) {
+  if (isMobile) return;
+  const open = findTab(note.id);
+  if (open) {
+    open.title = note.title;
+    return;
+  }
+  const look = browse ? tabs.findIndex((t) => !t.kept) : -1;
+  tabs.splice(look < 0 ? tabs.length : look, look < 0 ? 0 : 1, { id: note.id, title: note.title, kept: !browse });
+}
+
+function keepTab(id, title) {
+  const t = findTab(id);
+  if (!t || (t.kept && t.title === title)) return;
+  Object.assign(t, { kept: true, title });
+  renderTabs();
+}
+
+/** Notes can be renamed on another device, or by a summary. */
+function updateTabTitles() {
+  let changed = false;
+  for (const n of state.notes) {
+    const t = findTab(n.id);
+    if (!t || t.title === n.title || (isOpen(n.id) && state.dirty)) continue;
+    t.title = n.title;
+    changed = true;
+  }
+  if (changed) renderTabs();
+}
+
+function renderTabs() {
+  if (isMobile) return;
+  const nav = $('tabs');
+  const focused = nav.contains(document.activeElement) ? document.activeElement : null;
+  nav.hidden = !tabs.length;
+  const els = tabs.map(({ id, title, kept }) => {
+    const el = document.createElement('div');
+    el.className = 'note-tab';
+    el.classList.toggle('active', isOpen(id));
+    el.classList.toggle('look', !kept);
+    el.dataset.id = id;
+    const open = document.createElement('button');
+    open.className = 'open';
+    open.textContent = open.title = title || 'Untitled';
+    if (isOpen(id)) open.setAttribute('aria-current', 'true');
+    const close = document.createElement('button');
+    close.className = 'close';
+    close.textContent = '×';
+    close.title = 'Close tab';
+    close.setAttribute('aria-label', `Close ${title || 'Untitled'}`);
+    el.append(open, close);
+    return el;
+  });
+  nav.replaceChildren(...els);
+  const active = els.find((el) => el.classList.contains('active'));
+  showActiveTab();
+  if (focused) {
+    const same = els.find((el) => el.dataset.id === focused.parentElement.dataset.id);
+    const target = same ? same.querySelector(`.${focused.className}`) : (active || els[0])?.firstChild;
+    if (target) target.focus();
+  }
+  try {
+    localStorage.setItem('tabs', JSON.stringify({ tabs, active: state.note && state.note.id }));
+  } catch { /* the tabs last until the app closes */ }
+}
+
+function showActiveTab() {
+  const active = $('tabs').querySelector('.active');
+  if (active) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+new ResizeObserver(showActiveTab).observe($('tabs'));
+
+function dropTab(id) {
+  tabs = tabs.filter((t) => t.id !== id);
+  renderTabs();
+}
+
+/** Closes a tab; the note itself stays. The one beside it takes its place. */
+async function closeTab(id) {
+  await save();
+  const at = tabs.findIndex((t) => t.id === id);
+  if (at < 0) return;
+  dropTab(id);
+  if (!isOpen(id)) return;
+  const next = tabs[at] || tabs[at - 1];
+  if (next) await openNote(next.id);
+  else showNote(null);
+}
+
+function openTab(id) {
+  keepTab(id, findTab(id).title);
+  return openNote(id);
+}
+
+$('tabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (btn) (btn.className === 'close' ? closeTab : openTab)(btn.parentElement.dataset.id);
+});
+$('tabs').addEventListener('auxclick', (e) => {
+  const tab = e.target.closest('.note-tab');
+  if (tab && e.button === 1) closeTab(tab.dataset.id);
+});
+// Before the editor or a canvas sees the key.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab' || !e.ctrlKey || !tabs.length || document.querySelector('dialog[open]')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const at = tabs.findIndex((t) => isOpen(t.id));
+  const to = e.shiftKey ? (at < 1 ? tabs.length : at) - 1 : (at + 1) % tabs.length;
+  openTab(tabs[to].id);
+}, true);
+
+/** Reopens the tabs from last time. Returns the note that was on screen, if it is still there. */
+function restoreTabs() {
+  if (isMobile) return null;
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem('tabs'));
+  } catch { /* unreadable: start without tabs */ }
+  if (!saved || !Array.isArray(saved.tabs)) return null;
+  tabs = saved.tabs.filter((t) => t && state.notes.some((n) => n.id === t.id));
+  updateTabTitles();
+  renderTabs();
+  return findTab(saved.active) ? saved.active : null;
+}
+
 // --------------------------------------------------------------- note view
 
-async function openNote(id, { focus = false } = {}) {
-  if (state.note && state.note.id === id) return setPane('editor');
+let opening = 0;
+async function openNote(id, { focus = false, browse = false } = {}) {
+  const turn = ++opening;
+  if (isOpen(id)) return setPane('editor');
   await save();
   await relink(); // first, as it may change links in the note about to open
   const note = await api.notes.get(id);
-  showNote(note);
+  await save(); // anything typed in the old note meanwhile
+  if (turn !== opening) return; // another note was chosen since
+  if (!note) {
+    dropTab(id);
+    toast('That note no longer exists.');
+  }
+  showNote(note, { browse });
   if (focus && note && !note.title) $('title').focus();
   else if (focus) focusBody();
 }
 
-function showNote(note) {
+function showNote(note, { browse = false } = {}) {
   relink().catch(() => {});
+  const left = state.note && findTab(state.note.id);
+  if (left) left.scroll = quill.root.scrollTop;
   state.note = note;
+  if (note) addTab(note, browse);
+  renderTabs();
   state.linkTitle = note ? note.title : '';
   closeLinkMenu();
   state.dirty = false;
@@ -1148,6 +1315,7 @@ function showNote(note) {
   links = [];
   markLinks(); // clickable at once; refreshLinks then finds out where they lead
   quill.history.clear();
+  quill.root.scrollTop = (findTab(note.id) || {}).scroll || 0;
   state.loading = false;
   const readOnly = !!note.trashed;
   quill.enable(!readOnly);
@@ -1402,7 +1570,8 @@ async function createNote({ title = '', ...rest } = {}) {
   const label = state.filter.startsWith('tag:') ? state.filter.slice(4) : null;
   state.query = '';
   $('search').value = '';
-  if (!folderId && !label && state.filter !== 'all') await setFilter('all');
+  const canvases = state.filter === 'canvases' && rest.kind === 'canvas';
+  if (!folderId && !label && !canvases && state.filter !== 'all') await setFilter('all');
   const note = await api.notes.create({ folderId, title });
   const patch = { ...rest, ...(label ? { tags: [label] } : {}) };
   if (Object.keys(patch).length) await api.notes.update(note.id, patch);
@@ -1468,6 +1637,7 @@ async function trashNote(id) {
   await save();
   await api.notes.update(id, { trashed: true });
   if (isOpen(id)) showNote(null);
+  dropTab(id);
   toast('Moved to Trash', { ms: 7000, action: { label: 'Undo', run: () => restoreNote(id) } });
   await refreshAll();
 }
@@ -1475,6 +1645,7 @@ async function trashNote(id) {
 async function restoreNote(id) {
   await api.notes.update(id, { trashed: false });
   if (isOpen(id)) showNote(null);
+  dropTab(id);
   toast('Note restored');
   await refreshAll();
 }
@@ -1483,6 +1654,7 @@ async function deleteForever(id) {
   if (!window.confirm('Delete this note permanently? This cannot be undone.')) return;
   await api.notes.remove(id);
   if (isOpen(id)) showNote(null);
+  dropTab(id);
   await refreshAll();
 }
 
@@ -1495,6 +1667,7 @@ $('btn-empty-trash').addEventListener('click', async () => {
   if (!window.confirm(`Permanently delete ${state.notes.length} note(s) in Trash? This cannot be undone.`)) return;
   await api.notes.emptyTrash();
   showNote(null);
+  for (const n of state.notes) dropTab(n.id);
   refreshList();
   refreshFolders();
 });
@@ -1629,7 +1802,7 @@ async function startRecording() {
     $('rec-time').textContent = '00:00';
     state.query = '';
     $('search').value = '';
-    if (state.filter === 'trash' || state.filter === 'pinned') await setFilter('all');
+    if (['trash', 'pinned', 'canvases'].includes(state.filter)) await setFilter('all');
     await refreshFolders();
     await refreshList();
     state.note = null;
@@ -2064,7 +2237,10 @@ api.data.onChanged(async () => {
   await refreshList();
   if (!state.note || state.dirty || document.activeElement.closest('#transcript')) return;
   const fresh = await api.notes.get(state.note.id);
-  if (!fresh) showNote(null);
+  if (!fresh) {
+    dropTab(state.note.id);
+    showNote(null);
+  }
   else if ((fresh.rev || '') !== (state.note.rev || '') || (fresh.transcript || []).length !== (state.note.transcript || []).length) showNote(fresh);
   else refreshLinks();
   if (fresh && state.note && state.note.id === fresh.id) Object.assign(state.note, { pinned: fresh.pinned, folderId: fresh.folderId, tags: fresh.tags, updatedAt: fresh.updatedAt });
@@ -2128,6 +2304,10 @@ api.app.onMenu((cmd) => {
   else if (cmd === 'export') exportNote();
   else if (cmd === 'settings') openSettings();
   else if (cmd === 'search') backToSearch();
+  else if (cmd === 'close-tab' && !document.querySelector('dialog[open]')) {
+    if (state.note) closeTab(state.note.id);
+    else window.close();
+  }
 });
 
 window.addEventListener('beforeunload', () => {
@@ -2145,5 +2325,7 @@ window.addEventListener('blur', save);
   renderDrive(await api.drive.status());
   renderUpdate(await api.update.status());
   setPane('list');
-  if (state.notes.length && (isMobile ? wide.matches : layout === 'list')) await openNote(state.notes[0].id);
+  const last = restoreTabs();
+  if (last) await openNote(last);
+  else if (state.notes.length && (isMobile ? wide.matches : layout === 'list')) await openNote(state.notes[0].id, { browse: true });
 })();

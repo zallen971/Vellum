@@ -13,6 +13,8 @@ Google Drive.
   (paste, drop, or use the toolbar button).
 - A board of note cards you can color, pin and tick items off, with a quick
   "Take a note" bar; or a compact list beside the open note
+- Tabs on a computer: keep several notes and canvases open, and find them again
+  after a restart. Closing a tab keeps the note.
 - Canvas notes for diagrams, wireframes and sketches, drawn with
   [Excalidraw](https://github.com/excalidraw/excalidraw), with a picture of the
   drawing on the card. The words on a canvas are included in search.
@@ -140,6 +142,7 @@ AI features.
 | | iPhone | Android | Computer |
 | --- | --- | --- | --- |
 | Notes, canvases, links, graph, board, folders, labels, pictures, search | Yes | Yes | Yes |
+| Several notes open in tabs | No | No | Yes |
 | Read and correct meeting transcripts | Yes | Yes | Yes |
 | Sync through Google Drive | Yes | Yes | Yes |
 | AI summaries and questions (with a Claude API key) | Yes | Yes | Yes |
@@ -458,6 +461,8 @@ files; edits reach them through Google Drive sync.
 | Start or stop recording (inside the app) | Ctrl+Shift+R | ⌘⇧R |
 | Start or stop recording (from any app) | Ctrl+Alt+R | ⌘⌥R |
 | Search | Ctrl+F | ⌘F |
+| Next or previous tab | Ctrl+Tab, Ctrl+Shift+Tab | ⌃Tab, ⌃⇧Tab |
+| Close tab | Ctrl+W | ⌘W |
 | Export note | Ctrl+E | ⌘E |
 | Settings | Ctrl+, | ⌘, |
 

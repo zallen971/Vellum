@@ -775,7 +775,8 @@ function buildMenu() {
         { label: 'Export Note…', accelerator: 'CmdOrCtrl+E', click: () => send('menu', 'export') },
         { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => send('menu', 'settings') },
         { type: 'separator' },
-        isMac ? { role: 'close' } : { role: 'quit' },
+        { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: () => send('menu', 'close-tab') },
+        isMac ? { role: 'close', accelerator: 'Cmd+Shift+W' } : { role: 'quit' },
       ],
     },
     { role: 'editMenu' },
@@ -790,7 +791,8 @@ function buildMenu() {
         { role: 'togglefullscreen' },
       ],
     },
-    { role: 'windowMenu' },
+    // Elsewhere the standard Window menu would take Ctrl+W to close the app.
+    isMac ? { role: 'windowMenu' } : { label: 'Window', submenu: [{ role: 'minimize' }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
