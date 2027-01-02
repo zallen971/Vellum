@@ -65,8 +65,28 @@ jobs:
 
       - run: npm test
 
+      # With the five Apple secrets (see "Signing" in the README) the Mac app is
+      # signed and notarized, and can then update itself. Without them it is not.
       - name: Build installers
-        run: ${{ matrix.build }}
+        env:
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CERTIFICATE || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+        run: ${{ matrix.build }} ${APPLE_TEAM_ID:+-c.mac.identity=$APPLE_TEAM_ID -c.forceCodeSigning=true}
+
+      - name: Check that macOS accepts the signed app
+        if: runner.os == 'macOS'
+        env:
+          SIGNED: ${{ secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          if [ "$SIGNED" != true ]; then echo "::notice::The Mac app is not signed."; exit 0; fi
+          for app in dist/mac*/Vellum.app; do
+            codesign --verify --deep --strict "$app"
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose "$app"
+          done
 
       - name: Smoke-test the packaged app (records and transcribes a sample)
         timeout-minutes: 10
@@ -105,12 +125,15 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Vellum ${{ inputs.release || github.ref_name }}
           generate_release_notes: true
-          # latest*.yml and the blockmap are what the Windows and Linux apps read to update themselves.
+          # latest*.yml, the blockmaps and the Mac .zip are what the apps read to update themselves.
           files: |
             dist/*.exe
             dist/*.exe.blockmap
             dist/latest.yml
             dist/latest-linux.yml
+            dist/latest-mac.yml
+            dist/*.zip
+            dist/*.zip.blockmap
             dist/*.dmg
             dist/*.AppImage
             dist/*.deb

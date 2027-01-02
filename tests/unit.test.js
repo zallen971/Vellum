@@ -857,3 +857,10 @@ test('Markdown folder: edits, renames, moves, new files, conflicts, deletes', ()
   assert.equal(store2.all().length, store.all().length);
   assert.ok(files().includes('Renamed.md'));
 });
+
+test('updates on macOS: only an app signed by a developer replaces itself', () => {
+  const { isSigned } = require('../src/main/updates');
+  assert.equal(isSigned('Identifier=com.noteapp.desktop\nSignature=adhoc\nTeamIdentifier=not set\n'), false);
+  assert.equal(isSigned('Identifier=com.noteapp.desktop\nTeamIdentifier=ABCDE12345\nSealed Resources version=2'), true);
+  assert.equal(isSigned(''), false);
+});

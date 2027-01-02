@@ -122,11 +122,11 @@ New versions are downloaded in the background. When one is ready, a button
 appears above **Settings**. You can also use **Settings → Updates → Check for
 updates**.
 
-- **Windows** and **Linux**: **Restart to update** installs it and reopens
-  Vellum. The `.deb` version asks for your password first.
-- **macOS**: **Install** closes Vellum and opens the new version; drag it to
-  Applications (replacing a running app by itself requires an Apple Developer
-  ID signature).
+- **Restart to update** installs it and reopens Vellum. The `.deb` version asks
+  for your password first.
+- On a Mac with a version that is not [signed](#signing), the button says
+  **Install** instead. It closes Vellum and opens the new version; drag it to
+  Applications.
 
 They read this repository's GitHub Releases, which only works while the
 repository is **public**. If it is private, turn the option off in Settings
@@ -506,8 +506,29 @@ live unless you move them.
 
 ### Signing
 
-macOS builds are ad-hoc signed (`build.mac.identity` is `"-"` in
-`package.json`). To ship a build that opens without the Gatekeeper step and
-can update itself, remove that line and provide a Developer ID certificate and
-notarization credentials to electron-builder. Windows builds can be signed the
-same way with a code signing certificate.
+The Mac app is signed and notarized when the repository has these secrets
+(**Settings → Secrets and variables → Actions → New repository secret**).
+Without them it is built unsigned, as before. This needs a paid Apple Developer
+Program membership; the certificate can only be made by its Account Holder.
+
+| Secret | What it is |
+| --- | --- |
+| `MAC_CERTIFICATE` | The *Developer ID Application* certificate with its private key: a `.p12` file as Base64 text |
+| `MAC_CERTIFICATE_PASSWORD` | The password chosen when exporting the `.p12` |
+| `APPLE_ID` | The email address of the Apple developer account |
+| `APPLE_APP_SPECIFIC_PASSWORD` | An app-specific password made for this |
+| `APPLE_TEAM_ID` | The 10-character Team ID |
+
+1. In Xcode, open **Settings → Accounts**, choose your team, then **Manage
+   Certificates… → + → Developer ID Application**.
+2. Right-click the new certificate, choose **Export Certificate**, and set a
+   password. Save it as `vellum.p12`.
+3. Copy it as text with `base64 -i vellum.p12 | pbcopy`, and paste that into
+   `MAC_CERTIFICATE`. Keep the `.p12` somewhere safe and never commit it.
+4. At [account.apple.com](https://account.apple.com), open **Sign-In and
+   Security → App-Specific Passwords** and make one for `APPLE_APP_SPECIFIC_PASSWORD`.
+5. The Team ID is under **Membership details** at
+   [developer.apple.com/account](https://developer.apple.com/account).
+
+Always sign with the same team: a Mac only lets the app be replaced by one from
+the same developer. Windows builds can be signed with a code signing certificate.

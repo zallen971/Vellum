@@ -2071,20 +2071,20 @@ api.data.onChanged(async () => {
 });
 
 // New versions are downloaded in the background; the button then restarts into them.
-function renderUpdate({ status, version, percent, error }) {
-  const mac = state.settings.platform === 'darwin'; // opens the new version's disk image instead
+function renderUpdate({ status, version, percent, error, manual }) {
+  // `manual`: a Mac app that is not signed opens the new version's disk image instead.
   const btn = $('btn-update');
   btn.hidden = status !== 'downloading' && status !== 'ready';
   btn.disabled = status === 'downloading';
-  btn.textContent = status === 'ready' ? (mac ? `Install ${version}` : 'Restart to update') : `Downloading update ${percent}%`;
-  btn.title = mac && status === 'ready' ? 'Closes Vellum and opens the new version. Drag it to Applications, then open Vellum again.' : '';
+  btn.textContent = status === 'ready' ? (manual ? `Install ${version}` : 'Restart to update') : `Downloading update ${percent}%`;
+  btn.title = manual && status === 'ready' ? 'Closes Vellum and opens the new version. Drag it to Applications, then open Vellum again.' : '';
   $('btn-check-update').disabled = ['checking', 'downloading', 'ready'].includes(status);
   $('update-status').textContent = {
     idle: '',
     checking: 'Checking…',
     current: 'You have the latest version.',
     downloading: `Downloading version ${version}…`,
-    ready: `Version ${version} is ready. ${mac ? 'Click Install and drag Vellum to Applications.' : 'Restart to update.'}`,
+    ready: `Version ${version} is ready. ${manual ? 'Click Install and drag Vellum to Applications.' : 'Restart to update.'}`,
     error: `Could not get the update: ${error}`,
     unsupported: 'Updates work in the installed app only.',
   }[status];
