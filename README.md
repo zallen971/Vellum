@@ -15,6 +15,8 @@ Google Drive.
   "Take a note" bar; or a compact list beside the open note
 - Tabs on a computer: keep several notes and canvases open, and find them again
   after a restart. Closing a tab keeps the note.
+- A side panel on a computer with the note's links, labels, folder and dates.
+  **Details** opens and closes it; canvases start with it closed.
 - Canvas notes for diagrams, wireframes and sketches, drawn with
   [Excalidraw](https://github.com/excalidraw/excalidraw), with a picture of the
   drawing on the card. The words on a canvas are included in search.

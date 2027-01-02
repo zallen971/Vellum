@@ -99,16 +99,20 @@
       <header id="note-header">
         <input id="title" type="text" placeholder="Untitled" spellcheck="true">
         <div class="actions">
-          <select id="folder-select" title="Move to folder" aria-label="Folder"></select>
           <button id="btn-pin" class="link" title="Keep at the top of the list">Pin</button>
           <button id="btn-export" class="link">Export</button>
           <button id="btn-restore" class="link" hidden>Restore</button>
           <button id="btn-delete" class="link danger">Delete</button>
+          <button id="btn-panel" class="link desktop-only" title="Show details and links beside the note" aria-controls="note-info">Details</button>
         </div>
       </header>
-      <div id="note-meta" class="muted small"></div>
-      <div id="tag-row"><span id="tag-chips"></span><input id="tag-input" type="text" placeholder="Add label" maxlength="30" spellcheck="false" aria-label="Add label"></div>
-      <div id="link-row" hidden></div>
+      <div id="note-info">
+        <h3>Details</h3>
+        <div class="muted small"><div id="note-meta"></div><div id="note-created"></div></div>
+        <h3>Folder and labels</h3>
+        <div id="tag-row"><select id="folder-select" title="Move to folder" aria-label="Folder"></select><span id="tag-chips"></span><input id="tag-input" type="text" placeholder="Add label" maxlength="30" spellcheck="false" aria-label="Add label"></div>
+        <div id="link-row"></div>
+      </div>
       <div id="editor-wrap"><div id="editor"></div><ul id="link-menu" role="listbox" aria-label="Notes to link to" hidden></ul></div>
       <div id="canvas" hidden></div>
       <section id="transcript" hidden>

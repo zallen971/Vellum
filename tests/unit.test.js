@@ -401,9 +401,7 @@ test('Google sign-in with a device code', async () => {
     const d = drive('');
     const start = await d.startSignIn();
     assert.deepEqual([start.userCode, start.verificationUrl], ['ABCD-EFGH', 'https://www.google.com/device']);
-    setTimeout(() => (google.state.approved = true), 30);
-    const sleeper = () => new Promise((r) => setTimeout(r, 10));
-    d.sleep = sleeper;
+    d.sleep = async () => { google.state.approved = google.state.polls > 0; }; // approved after the first poll
     assert.equal(await d.finishSignIn(start), 'refresh1');
     assert.ok(google.state.polls >= 2, 'kept polling while the code was not entered yet');
     assert.ok(await d.ensureFolder());

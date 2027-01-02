@@ -200,6 +200,7 @@ async function saveNow() {
     const meta = await api.notes.update(id, patch, note.rev || '');
     note.rev = meta.rev;
     note.updatedAt = meta.updatedAt;
+    renderMeta();
     if (meta.conflictCopyId) {
       toast('This note was also changed on another computer. That version was kept as a separate note.', { ms: 9000 });
     }
@@ -263,7 +264,7 @@ async function refreshLinks() {
   const group = (label, ids) => {
     if (!ids.length) return;
     const head = document.createElement('span');
-    head.className = 'muted small';
+    head.className = 'head muted small';
     head.textContent = label;
     row.appendChild(head);
     for (const id of ids) {
@@ -276,7 +277,9 @@ async function refreshLinks() {
   };
   group('Links to', [...new Set(links.filter((l) => l.to).map((l) => l.to))]);
   group('Linked from', from);
-  row.hidden = !row.childNodes.length;
+  // Said only in the side panel; above the text it would be in the way.
+  row.classList.toggle('none', !row.childNodes.length);
+  if (!row.childNodes.length) row.textContent = note.kind === 'canvas' ? 'No linked notes yet.' : 'No linked notes yet. Type [[ to link to one.';
   markLinks();
 }
 
@@ -1298,6 +1301,7 @@ function showNote(note, { browse = false } = {}) {
   state.note = note;
   if (note) addTab(note, browse);
   renderTabs();
+  showPanel();
   state.linkTitle = note ? note.title : '';
   closeLinkMenu();
   state.dirty = false;
@@ -1350,7 +1354,32 @@ function renderMeta() {
   }
   if (n.trashed) parts.push('In Trash');
   $('note-meta').textContent = parts.join(' · ');
+  $('note-created').textContent = n.createdAt ? `Created ${new Date(n.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : '';
 }
+
+// The side panel holds the same details, labels and links that are otherwise
+// above the note; styles.css places them, where the window is wide enough.
+// A canvas needs the width for its tools, so it starts without the panel and
+// remembers its own choice.
+const panelOpen = { note: true, canvas: false };
+try {
+  Object.assign(panelOpen, JSON.parse(localStorage.getItem('panel')));
+} catch { /* nothing readable saved: as above */ }
+const panelFor = () => (state.note && state.note.kind === 'canvas' ? 'canvas' : 'note');
+
+function showPanel() {
+  const open = panelOpen[panelFor()];
+  document.body.classList.toggle('side-panel', open);
+  $('btn-panel').classList.toggle('on', open);
+  $('btn-panel').setAttribute('aria-expanded', String(open));
+}
+$('btn-panel').addEventListener('click', () => {
+  panelOpen[panelFor()] = !panelOpen[panelFor()];
+  showPanel();
+  try {
+    localStorage.setItem('panel', JSON.stringify(panelOpen));
+  } catch { /* the choice lasts until the app closes */ }
+});
 
 function segmentEl(s) {
   const row = document.createElement('div');

@@ -112,6 +112,7 @@ const path = require('path');
   await page.fill('#capture-text', 'Login page');
   await page.click('#btn-canvas');
   await page.waitForFunction(() => document.activeElement.closest('#canvas .excalidraw'));
+  assert.equal(await page.getAttribute('#btn-panel', 'aria-expanded'), 'false', 'a canvas starts with the full width');
   const sheet = await page.locator('#canvas').boundingBox();
   const draw = async (key, [x1, y1], [x2, y2]) => {
     await page.keyboard.press(key);
@@ -196,6 +197,19 @@ const path = require('path');
   await page.fill('#title', 'Wall colors');
   await page.click('#link-row .chip:has-text("Kitchen plan")'); // "Linked from"
   await opened('Kitchen plan');
+  // the side panel: links beside the text, closed and remembered with one button
+  const beside = () => page.evaluate(() => document.querySelector('#link-row').getBoundingClientRect().left >= document.querySelector('#editor-wrap').getBoundingClientRect().right);
+  assert.equal(await beside(), true);
+  await page.click('#btn-panel');
+  assert.equal(await beside(), false);
+  assert.equal(await page.locator('#link-row .chip').first().isVisible(), true, 'links stay above the note');
+  await page.reload();
+  await opened('Kitchen plan');
+  await page.waitForSelector('#link-row .chip');
+  assert.equal(await beside(), false);
+  await page.click('#btn-panel');
+  assert.equal(await page.getAttribute('#btn-panel', 'aria-expanded'), 'true');
+  await page.evaluate(() => { window.confirm = () => true; });
   await page.waitForFunction(() => document.querySelector('.ql-editor').innerText.includes('[[Wall colors]]'), null, { timeout: 5000 });
   await clickText('Tiles');
   await page.click('.toast button:has-text("Create it")');
