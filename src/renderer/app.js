@@ -197,7 +197,7 @@ async function saveNow() {
     // Drawn after the save, so closing the app never waits for the picture.
     if (drawing) await api.notes.update(id, { thumb: await drawing.thumb() }).catch(() => {});
     await refreshList();
-    await refreshLinks();
+    refreshLinks().catch(() => {}); // not awaited: leaving the note should not wait for it
   } catch (err) {
     state.dirty = true;
     toast(`Could not save the note: ${errorText(err)}`, { error: true });
@@ -1120,6 +1120,7 @@ $('folder-select').addEventListener('change', async (e) => {
 async function openNote(id, { focus = false } = {}) {
   if (state.note && state.note.id === id) return setPane('editor');
   await save();
+  await relink(); // first, as it may change links in the note about to open
   const note = await api.notes.get(id);
   showNote(note);
   if (focus && note && !note.title) $('title').focus();
@@ -1143,6 +1144,8 @@ function showNote(note) {
   state.loading = true;
   $('title').value = note.title || '';
   quill.setContents(note.content && note.content.ops ? note.content : { ops: [{ insert: '\n' }] }, 'silent');
+  links = [];
+  markLinks(); // clickable at once; refreshLinks then finds out where they lead
   quill.history.clear();
   state.loading = false;
   const readOnly = !!note.trashed;
@@ -1407,7 +1410,8 @@ async function createNote({ title = '', ...rest } = {}) {
 }
 
 async function refreshAll() {
-  await Promise.all([refreshFolders(), refreshTags(), refreshLinks()]);
+  refreshLinks().catch(() => {}); // not awaited, as in saveNow
+  await Promise.all([refreshFolders(), refreshTags()]);
   await refreshList();
 }
 

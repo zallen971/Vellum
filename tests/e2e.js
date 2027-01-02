@@ -41,7 +41,7 @@ const path = require('path');
 
   // ---- the board: capture, checklist, tick, color, pin, label, delete and undo
   const count = (n) => page.waitForFunction((x) => document.querySelectorAll('#note-list li').length === x, n);
-  const onDisk = (title) => fs.readdirSync(path.join(userData, 'notes')).map((f) => JSON.parse(fs.readFileSync(path.join(userData, 'notes', f), 'utf8'))).find((n) => n.title === title);
+  const onDisk = (title) => fs.readdirSync(path.join(userData, 'notes')).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(userData, 'notes', f), 'utf8'))).find((n) => n.title === title);
   const card = (title) => page.locator('#note-list li', { has: page.locator(`.name:text-is("${title}")`) });
   await page.fill('#capture-text', '<b>Call the plumber</b>');
   await page.keyboard.press('Enter');
