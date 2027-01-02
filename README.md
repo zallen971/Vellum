@@ -11,7 +11,9 @@ Google Drive.
 **Notes**
 - Rich-text editor: headings, lists, checklists, quotes, code, links and pictures
   (paste, drop, or use the toolbar button).
-- Folders and tags, pinning, Trash, and instant search across notes, tags and
+- A board of note cards you can color, pin and tick items off, with a quick
+  "Take a note" bar; or a compact list beside the open note
+- Folders and labels, Trash with Undo, and instant search across notes, labels and
   transcripts.
 - Export a note to PDF, Word, Markdown or plain text.
 - Notes save automatically as files on your computer.
@@ -123,7 +125,7 @@ AI features.
 
 | | iPhone | Android | Computer |
 | --- | --- | --- | --- |
-| Notes, folders, tags, pictures, search | Yes | Yes | Yes |
+| Notes, board, folders, labels, pictures, search | Yes | Yes | Yes |
 | Read and correct meeting transcripts | Yes | Yes | Yes |
 | Sync through Google Drive | Yes | Yes | Yes |
 | AI summaries and questions (with a Claude API key) | Yes | Yes | Yes |
@@ -302,7 +304,7 @@ phone-sized browser against a stand-in Google service.
 
 ## Sync with Google Drive
 
-Sync keeps notes, folders and tags the same on every computer and phone. The
+Sync keeps notes, folders and labels the same on every computer and phone. The
 files live in a folder called **Vellum Sync** in your own Google Drive (an
 existing **Note App Sync** folder from before the app was renamed keeps
 being used); there
@@ -387,7 +389,7 @@ before they synced, nothing is overwritten:
 - Duplicate files that OneDrive or Google Drive create for their own conflicts
   are turned into a note named **"<title> (conflict copy)"**.
 
-Compare the two, keep what you need, and delete the other. Pinning, tags,
+Compare the two, keep what you need, and delete the other. Pinning, labels,
 folders and transcript lines never cause a conflict copy; only differing edits
 to a note's title or text do.
 

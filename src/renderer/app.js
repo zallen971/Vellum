@@ -1,5 +1,5 @@
 import { Recorder } from './recorder.js';
-import { noteToMarkdown, noteToText, transcriptToText, formatTime, summaryToDelta, speakerName } from './delta-md.js';
+import { noteToMarkdown, noteToText, transcriptToText, setChecked, formatTime, summaryToDelta, speakerName } from './delta-md.js';
 
 // On phones the back end starts asynchronously; the desktop provides it at once.
 await (window.apiReady || Promise.resolve());
@@ -20,6 +20,14 @@ function setPane(name) {
   afterLayoutChange();
 }
 let afterLayoutChange = () => {};
+
+// Notes are shown as a board of cards, or as a compact list. On a computer the
+// board gives its place to a note while one is open; the list stays beside it.
+let layout = 'board';
+try {
+  if (localStorage.getItem('layout') === 'list') layout = 'list';
+} catch { /* storage unavailable: start with the board */ }
+const fullBoard = () => layout === 'board' && !isMobile;
 const closeMenu = () => setPane(contentPane);
 
 const state = {
@@ -39,10 +47,19 @@ const state = {
 
 // ------------------------------------------------------------------ helpers
 
-function toast(message, { error = false, ms = 4500 } = {}) {
+function toast(message, { error = false, ms = 4500, action = null } = {}) {
   const el = document.createElement('div');
   el.className = `toast${error ? ' error' : ''}`;
   el.textContent = message;
+  if (action) {
+    const btn = document.createElement('button');
+    btn.textContent = action.label;
+    btn.onclick = () => {
+      el.remove();
+      action.run();
+    };
+    el.appendChild(btn);
+  }
   $('toasts').appendChild(el);
   setTimeout(() => el.remove(), ms);
 }
@@ -175,10 +192,131 @@ async function refreshList() {
   renderList();
 }
 
+const COLORS = ['', 'lilac', 'butter', 'mint', 'sky', 'rose'];
+const ICONS = {
+  color: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
+  pin: 'M9 3h6l-1 6 3 4H7l3-4zM12 13v8',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+  restore: 'M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-2',
+  board: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
+  list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+};
+
+function iconButton(act, icon, label) {
+  const btn = document.createElement('button');
+  btn.dataset.act = act;
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[icon]}"/></svg>`;
+  return btn;
+}
+
+/** The note's first lines, as shown on its card. Checklist items can be ticked there. */
+function previewEl(n) {
+  const box = document.createElement('div');
+  box.className = 's';
+  let number = 0;
+  for (const line of n.preview) {
+    number = line.list === 'ordered' ? number + 1 : 0;
+    const check = line.list === 'checked' || line.list === 'unchecked';
+    const row = document.createElement(check ? 'label' : 'div');
+    if (check) {
+      row.className = 'check';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.dataset.line = line.i;
+      input.checked = line.list === 'checked';
+      input.disabled = n.trashed;
+      row.appendChild(input);
+    } else if (line.header) row.className = 'h';
+    const text = document.createElement('span');
+    text.textContent = `${line.list === 'bullet' ? '• ' : number ? `${number}. ` : ''}${line.text}`;
+    row.appendChild(text);
+    box.appendChild(row);
+  }
+  if (!n.preview.length) box.textContent = n.hasTranscript ? 'Transcript only' : 'No additional text';
+  return box;
+}
+
+function cardEl(n) {
+  const li = document.createElement('li');
+  li.dataset.id = n.id;
+  if (n.color) li.classList.add(`c-${n.color}`);
+  const t = document.createElement('div');
+  t.className = 't';
+  const name = document.createElement('button');
+  name.className = 'name';
+  name.dataset.act = 'open';
+  name.textContent = n.title || 'Untitled';
+  t.appendChild(name);
+  if (state.rec.active && state.rec.noteId === n.id) {
+    const live = document.createElement('span');
+    live.className = 'tag live';
+    live.textContent = 'Recording';
+    t.appendChild(live);
+  }
+  li.append(t, previewEl(n));
+  if (n.tags.length) {
+    const labels = document.createElement('div');
+    labels.className = 'labels';
+    for (const tag of n.tags) {
+      const chip = document.createElement('button');
+      chip.className = 'chip';
+      chip.dataset.act = 'label';
+      chip.dataset.label = tag;
+      chip.textContent = tag;
+      labels.appendChild(chip);
+    }
+    li.appendChild(labels);
+  }
+  const foot = document.createElement('div');
+  foot.className = 'd';
+  const when = document.createElement('span');
+  when.textContent = [n.kind === 'meeting' ? 'Meeting' : '', relativeDate(n.updatedAt)].filter(Boolean).join(' · ');
+  foot.appendChild(when);
+  if (n.trashed) foot.append(iconButton('restore', 'restore', 'Restore'), iconButton('forever', 'trash', 'Delete forever'));
+  else {
+    const pin = iconButton('pin', 'pin', n.pinned ? 'Unpin' : 'Pin');
+    pin.classList.toggle('on', n.pinned);
+    foot.append(iconButton('color', 'color', `Change color (now ${n.color || 'white'})`), pin, iconButton('trash', 'trash', 'Delete'));
+  }
+  li.appendChild(foot);
+  return li;
+}
+
+/** Runs `render`, then puts the keyboard focus back on the same card control. */
+function keepingFocus(render) {
+  const el = document.activeElement;
+  const li = el && el.closest('#note-list li');
+  const { act, label, line } = li ? el.dataset : {};
+  render();
+  if (!li) return;
+  const same = [...$('note-list').children].find((c) => c.dataset.id === li.dataset.id);
+  const target = same && [...same.querySelectorAll('button, input')].find((c) => c.dataset.act === act && c.dataset.label === label && c.dataset.line === line);
+  if (target) target.focus({ preventScroll: true });
+}
+
 function renderList() {
+  keepingFocus(renderCards);
+}
+
+/** Cards too long to show in full fade out at the bottom. */
+function fadeLongCards() {
+  // Measure every card before changing any, or each change forces a new layout.
+  const long = [...document.querySelectorAll('#note-list .s')].map((s) => [s, s.scrollHeight > s.clientHeight + 2]);
+  for (const [s, cut] of long) s.classList.toggle('cut', cut);
+}
+// Also when the board appears or changes width: nothing can be measured while it is hidden.
+new ResizeObserver(() => layout === 'board' && fadeLongCards()).observe($('list-scroll'));
+
+function renderCards() {
   const ul = $('note-list');
   ul.textContent = '';
-  for (const n of state.notes) {
+  if (layout === 'board') {
+    ul.append(...state.notes.map(cardEl));
+    fadeLongCards();
+  }
+  for (const n of layout === 'board' ? [] : state.notes) {
     const li = document.createElement('li');
     li.dataset.id = n.id;
     if (state.note && state.note.id === n.id) li.classList.add('active');
@@ -199,7 +337,7 @@ function renderList() {
     s.textContent = n.snippet || (n.hasTranscript ? 'Transcript only' : 'No additional text');
     const d = document.createElement('div');
     d.className = 'd';
-    d.textContent = [relativeDate(n.updatedAt), n.kind === 'meeting' ? 'Meeting' : '', n.pinned ? 'Pinned' : '', ...(n.tags || []).map((t) => `#${t}`)]
+    d.textContent = [relativeDate(n.updatedAt), n.kind === 'meeting' ? 'Meeting' : '', n.pinned ? 'Pinned' : '', ...(n.tags || [])]
       .filter(Boolean)
       .join(' · ');
     li.append(t, s, d);
@@ -210,18 +348,97 @@ function renderList() {
   if (!state.notes.length) {
     empty.textContent = state.query
       ? 'No notes match your search.'
-      : { all: 'No notes yet.', meetings: 'No meeting notes yet.', pinned: 'No pinned notes.', trash: 'Trash is empty.' }[state.filter] || (state.filter.startsWith('tag:') ? 'No notes with this tag.' : 'This folder is empty.');
+      : { all: 'No notes yet.', meetings: 'No meeting notes yet.', pinned: 'No pinned notes.', trash: 'Trash is empty.' }[state.filter] || (state.filter.startsWith('tag:') ? 'No notes with this label.' : 'This folder is empty.');
   }
   $('trash-bar').hidden = !(state.filter === 'trash' && state.notes.length);
   const folder = currentFolder();
-  $('folder-bar').hidden = !folder;
-  if (folder) $('folder-bar-name').textContent = folder.name;
+  $('folder-bar').hidden = !folder && !fullBoard();
+  $('folder-actions').hidden = !folder;
+  $('folder-bar-name').textContent = folder ? folder.name : viewName();
+  $('capture').hidden = layout !== 'board' || state.filter === 'trash';
+  for (const li of ul.children) li.classList.toggle('active', !!state.note && li.dataset.id === state.note.id);
 }
+
+/** What the list is showing, for its heading. */
+function viewName() {
+  const active = document.querySelector('#filters button.active, #folders button.active .fname, #tags button.active .fname');
+  return active ? active.textContent : 'Notes';
+}
+
+function showLayout() {
+  document.body.classList.toggle('board', layout === 'board');
+  const btn = iconButton('', layout === 'board' ? 'list' : 'board', layout === 'board' ? 'Show as a list' : 'Show as a board');
+  $('btn-layout').replaceChildren(...btn.childNodes);
+  $('btn-layout').title = btn.title;
+  $('btn-layout').setAttribute('aria-label', btn.title);
+}
+showLayout();
+$('btn-layout').addEventListener('click', () => {
+  layout = layout === 'board' ? 'list' : 'board';
+  try {
+    localStorage.setItem('layout', layout);
+  } catch { /* the choice lasts until the app closes */ }
+  showLayout();
+  renderList();
+});
 
 $('note-list').addEventListener('click', (e) => {
   const li = e.target.closest('li');
-  if (li) openNote(li.dataset.id);
+  if (!li || e.target.closest('label')) return;
+  const id = li.dataset.id;
+  const btn = e.target.closest('button');
+  const act = btn ? btn.dataset.act : 'open';
+  const n = state.notes.find((x) => x.id === id);
+  const run = {
+    open: () => openNote(id),
+    label: () => setFilter(`tag:${btn.dataset.label}`),
+    color: () => recolor(n),
+    pin: () => setPinned(id, !n.pinned),
+    trash: () => trashNote(id),
+    restore: () => restoreNote(id),
+    forever: () => deleteForever(id),
+  }[act];
+  if (run) Promise.resolve(run()).catch((err) => toast(errorText(err), { error: true }));
 });
+
+async function recolor(n) {
+  n.color = COLORS[(COLORS.indexOf(n.color) + 1) % COLORS.length];
+  renderList();
+  await api.notes.update(n.id, { color: n.color });
+}
+
+// Ticking a checklist item on a card. One at a time, so quick ticks on the same
+// note each start from the version the previous one saved.
+let ticking = Promise.resolve();
+$('note-list').addEventListener('change', (e) => {
+  const input = e.target.closest('input[data-line]');
+  if (!input) return;
+  const id = input.closest('li').dataset.id;
+  const line = Number(input.dataset.line);
+  const shown = input.nextSibling.textContent;
+  const { checked } = input;
+  ticking = ticking.then(() => tick(id, line, shown, checked)).catch(async (err) => {
+    toast(errorText(err), { error: true });
+    await refreshList();
+  });
+});
+
+async function tick(id, line, shown, checked) {
+  await save();
+  const note = await api.notes.get(id);
+  // The note may have changed on another device since the card was drawn.
+  const card = state.notes.find((n) => n.id === id);
+  const same = note && card && card.rev === (note.rev || '') && card.preview.some((l) => l.i === line && l.text === shown);
+  const content = same && setChecked(note.content, line, checked);
+  if (!content) throw new Error('This note has changed. Check the item again.');
+  const meta = await api.notes.update(id, { content }, note.rev || '');
+  Object.assign(card, meta);
+  // The same note may be open beside the board on a wide phone or tablet.
+  if (state.note && state.note.id === id && !state.dirty) {
+    Object.assign(state.note, { content, rev: meta.rev, updatedAt: meta.updatedAt });
+    quill.setContents(content, 'silent');
+  }
+}
 
 let searchTimer = null;
 $('search').addEventListener('input', (e) => {
@@ -232,16 +449,16 @@ $('search').addEventListener('input', (e) => {
   }, 150);
 });
 
-async function setFilter(filter) {
+async function setFilter(filter, { keepNote = false } = {}) {
   await save();
   state.filter = filter;
   for (const b of document.querySelectorAll('#filters button, #folders button, #tags button')) {
     b.classList.toggle('active', b.dataset.filter === filter);
   }
   await refreshList();
-  if (state.note && !state.notes.some((n) => n.id === state.note.id)) showNote(null);
-  const active = document.querySelector('#filters button.active, #folders button.active .fname, #tags button.active');
-  $('pane-title').textContent = active ? active.textContent : 'Notes';
+  $('pane-title').textContent = viewName();
+  if (keepNote) return;
+  if (state.note && (fullBoard() || !state.notes.some((n) => n.id === state.note.id))) showNote(null);
   setPane('list');
 }
 
@@ -259,6 +476,7 @@ wide.addEventListener('change', () => {
 });
 async function backToList() {
   await save();
+  if (fullBoard()) showNote(null);
   setPane('list');
 }
 $('btn-back').addEventListener('click', backToList);
@@ -470,14 +688,18 @@ async function refreshTags() {
   $('tags-head').hidden = !state.tags.length;
   for (const t of state.tags) {
     const btn = document.createElement('button');
-    btn.className = 'chip';
     btn.dataset.filter = `tag:${t.name}`;
     btn.classList.toggle('active', state.filter === btn.dataset.filter);
-    btn.textContent = `#${t.name}`;
-    btn.title = `${t.count} note(s)`;
+    const name = document.createElement('span');
+    name.className = 'fname';
+    name.textContent = t.name;
+    const count = document.createElement('span');
+    count.className = 'count';
+    count.textContent = t.count;
+    btn.append(name, count);
     nav.appendChild(btn);
   }
-  if (state.filter.startsWith('tag:') && !state.tags.some((t) => `tag:${t.name}` === state.filter)) setFilter('all');
+  if (state.filter.startsWith('tag:') && !state.tags.some((t) => `tag:${t.name}` === state.filter)) await setFilter('all', { keepNote: true });
 }
 
 $('tags').addEventListener('click', (e) => {
@@ -493,12 +715,13 @@ function renderNoteTags() {
   for (const t of n.tags || []) {
     const chip = document.createElement('span');
     chip.className = 'chip';
-    chip.textContent = `#${t}`;
+    chip.textContent = t;
     if (!n.trashed) {
-      const x = document.createElement('span');
+      const x = document.createElement('button');
       x.className = 'x';
       x.textContent = '×';
-      x.title = 'Remove tag';
+      x.title = `Remove label ${t}`;
+      x.setAttribute('aria-label', x.title);
       x.onclick = () => setNoteTags(n.tags.filter((v) => v !== t));
       chip.appendChild(x);
     }
@@ -615,7 +838,7 @@ $('folder-select').addEventListener('change', async (e) => {
   toast(target ? `Moved to ${target.name}` : 'Removed from folder');
   await refreshFolders();
   await refreshList();
-  if (!state.notes.some((n) => n.id === state.note.id)) showNote(null);
+  if (!fullBoard() && !state.notes.some((n) => n.id === state.note.id)) showNote(null);
 });
 
 // --------------------------------------------------------------- note view
@@ -631,6 +854,7 @@ async function openNote(id, { focus = false } = {}) {
 function showNote(note) {
   state.note = note;
   state.dirty = false;
+  document.body.classList.toggle('note-open', !!note);
   $('empty-state').hidden = !!note;
   $('note-view').hidden = !note;
   if (note) setPane('editor');
@@ -887,57 +1111,98 @@ $('btn-copy-transcript').addEventListener('click', async () => {
 
 // ------------------------------------------------------------- note actions
 
-async function newNote() {
+async function createNote({ title = '', ...rest } = {}) {
   await save();
-  // A new note goes into the folder being viewed; from any other view, show All notes.
+  // A new note gets the folder or label being viewed; from any other view, show All notes.
   const folderId = currentFolder() ? currentFolderId() : null;
+  const label = state.filter.startsWith('tag:') ? state.filter.slice(4) : null;
   state.query = '';
   $('search').value = '';
-  if (!folderId && state.filter !== 'all') await setFilter('all');
-  const note = await api.notes.create({ folderId });
-  await refreshFolders();
+  if (!folderId && !label && state.filter !== 'all') await setFilter('all');
+  const note = await api.notes.create({ folderId, title });
+  const patch = { ...rest, ...(label ? { tags: [label] } : {}) };
+  if (Object.keys(patch).length) await api.notes.update(note.id, patch);
+  await refreshAll();
+  return api.notes.get(note.id);
+}
+
+async function refreshAll() {
+  await Promise.all([refreshFolders(), refreshTags()]);
   await refreshList();
-  showNote(note);
+}
+
+async function newNote() {
+  showNote(await createNote());
   $('title').focus();
 }
 $('btn-new').addEventListener('click', newNote);
 
-$('btn-pin').addEventListener('click', async () => {
-  if (!state.note) return;
-  state.note.pinned = !state.note.pinned;
-  await api.notes.update(state.note.id, { pinned: state.note.pinned });
-  renderMeta();
-  refreshList();
+// "Take a note" at the top of the board.
+async function capture(fields, open) {
+  const input = $('capture-text');
+  const typed = input.value;
+  input.value = ''; // at once, so a second Enter does not add it twice
+  try {
+    const note = await createNote(fields(typed.trim()));
+    if (!open) return;
+    showNote(note);
+    quill.focus();
+  } catch (err) {
+    input.value = typed;
+    toast(`Could not add the note: ${errorText(err)}`, { error: true });
+  }
+}
+$('capture').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!$('capture-text').value.trim()) return;
+  // A short line is a title; anything longer reads better as the note itself.
+  capture((text) => (text.length <= 80 ? { title: text } : { content: { ops: [{ insert: `${text}\n` }] }, text }));
 });
+$('btn-checklist').addEventListener('click', () =>
+  capture((title) => ({ title, content: { ops: [{ insert: '\n', attributes: { list: 'unchecked' } }] } }), true));
 
-$('btn-delete').addEventListener('click', async () => {
-  const n = state.note;
-  if (!n) return;
-  if (state.rec.active && state.rec.noteId === n.id) {
+// Used by both the cards and the open note.
+async function setPinned(id, pinned) {
+  await api.notes.update(id, { pinned });
+  if (state.note && state.note.id === id) {
+    state.note.pinned = pinned;
+    renderMeta();
+  }
+  await refreshList();
+}
+
+const isOpen = (id) => !!state.note && state.note.id === id;
+
+async function trashNote(id) {
+  if (state.rec.active && state.rec.noteId === id) {
     toast('Stop the recording before deleting this note.', { error: true });
     return;
   }
-  if (n.trashed) {
-    if (!window.confirm('Delete this note permanently? This cannot be undone.')) return;
-    await api.notes.remove(n.id);
-  } else {
-    await save();
-    await api.notes.update(n.id, { trashed: true });
-    toast('Moved to Trash');
-  }
-  showNote(null);
-  refreshList();
-  refreshFolders();
-});
+  await save();
+  await api.notes.update(id, { trashed: true });
+  if (isOpen(id)) showNote(null);
+  toast('Moved to Trash', { ms: 7000, action: { label: 'Undo', run: () => restoreNote(id) } });
+  await refreshAll();
+}
 
-$('btn-restore').addEventListener('click', async () => {
-  if (!state.note) return;
-  await api.notes.update(state.note.id, { trashed: false });
+async function restoreNote(id) {
+  await api.notes.update(id, { trashed: false });
+  if (isOpen(id)) showNote(null);
   toast('Note restored');
-  showNote(null);
-  refreshList();
-  refreshFolders();
-});
+  await refreshAll();
+}
+
+async function deleteForever(id) {
+  if (!window.confirm('Delete this note permanently? This cannot be undone.')) return;
+  await api.notes.remove(id);
+  if (isOpen(id)) showNote(null);
+  await refreshAll();
+}
+
+$('btn-pin').addEventListener('click', () => state.note && setPinned(state.note.id, !state.note.pinned));
+
+$('btn-delete').addEventListener('click', () => state.note && (state.note.trashed ? deleteForever : trashNote)(state.note.id));
+$('btn-restore').addEventListener('click', () => state.note && restoreNote(state.note.id));
 
 $('btn-empty-trash').addEventListener('click', async () => {
   if (!window.confirm(`Permanently delete ${state.notes.length} note(s) in Trash? This cannot be undone.`)) return;
@@ -1535,12 +1800,17 @@ $('btn-remove-key').addEventListener('click', async () => {
 
 // --------------------------------------------------------------------- boot
 
+async function backToSearch() {
+  if (fullBoard() && state.note) await backToList();
+  $('search').focus();
+}
+
 api.app.onMenu((cmd) => {
   if (cmd === 'new-note') newNote();
   else if (cmd === 'toggle-record') $('btn-record').click();
   else if (cmd === 'export') exportNote();
   else if (cmd === 'settings') openSettings();
-  else if (cmd === 'search') $('search').focus();
+  else if (cmd === 'search') backToSearch();
 });
 
 window.addEventListener('beforeunload', () => {
@@ -1557,5 +1827,5 @@ window.addEventListener('blur', save);
   await refreshList();
   renderDrive(await api.drive.status());
   setPane('list');
-  if (state.notes.length && (!isMobile || wide.matches)) await openNote(state.notes[0].id);
+  if (state.notes.length && (isMobile ? wide.matches : layout === 'list')) await openNote(state.notes[0].id);
 })();

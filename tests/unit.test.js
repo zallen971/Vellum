@@ -585,3 +585,33 @@ test('Google Drive sync keeps using a folder created before the rename', async (
     google.close();
   }
 });
+
+test('board cards: preview lines, ticking an item, colors', async () => {
+  const { setChecked } = await import('../src/renderer/delta-md.js');
+  const content = { ops: [
+    { insert: 'Shopping' }, { insert: '\n', attributes: { header: 2 } },
+    { insert: '\n' }, { insert: { image: 'data:x' } }, { insert: '\nTape' }, { insert: '\n', attributes: { list: 'checked' } },
+    { insert: 'Screws' }, { insert: '\n\n', attributes: { list: 'unchecked' } }, // one op ending two lines
+    { insert: 'Done\n' },
+  ] };
+  const lines = NoteStore.preview(content);
+  assert.deepEqual(lines.map((l) => [l.i, l.text, l.list, l.header]), [
+    [0, 'Shopping', '', true], [2, '[Picture]', '', false], [3, 'Tape', 'checked', false],
+    [4, 'Screws', 'unchecked', false], [5, '', 'unchecked', false], [6, 'Done', '', false],
+  ]);
+  const states = (c) => NoteStore.preview(c).filter((l) => l.list).map((l) => l.list);
+  assert.deepEqual(states(setChecked(content, 4, true)), ['checked', 'checked', 'unchecked']);
+  assert.deepEqual(states(setChecked(content, 5, true)), ['checked', 'unchecked', 'checked']);
+  assert.deepEqual(states(setChecked(content, 3, false)), ['unchecked', 'unchecked', 'unchecked']);
+  assert.equal(setChecked(content, 6, true), null, 'not a checklist item');
+  assert.equal(NoteStore.preview(null).length, 0);
+
+  const store = new NoteStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'noteapp-')), 'notes'));
+  const n = store.create({ title: 'A' });
+  store.update(n.id, { title: 'B' });
+  const { updatedAt, rev } = store.get(n.id);
+  await new Promise((r) => setTimeout(r, 5));
+  const meta = NoteStore.meta(store.update(n.id, { color: 'mint' }));
+  assert.deepEqual([meta.color, meta.updatedAt, meta.rev], ['mint', updatedAt, rev], 'recolouring does not reorder the board or look like an edit');
+  assert.equal(store.update(n.id, { color: 'x" onclick' }).color, '');
+});

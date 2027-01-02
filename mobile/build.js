@@ -19,6 +19,7 @@ fs.mkdirSync(out, { recursive: true });
 for (const f of ['app.js', 'delta-md.js', 'recorder.js', 'pcm-worklet.js', 'styles.css', 'mobile.css']) {
   fs.copyFileSync(path.join(renderer, f), path.join(out, f));
 }
+fs.cpSync(path.join(renderer, 'fonts'), path.join(out, 'fonts'), { recursive: true });
 for (const f of ['quill.js', 'quill.snow.css']) fs.copyFileSync(path.join(quill, f), path.join(out, f));
 
 esbuild.buildSync({

@@ -20,10 +20,11 @@
       <button data-filter="pinned">Pinned</button>
       <button data-filter="trash">Trash</button>
     </nav>
-    <div class="section-head"><span>Folders</span><button id="btn-new-folder" class="link" title="New folder" aria-label="New folder">+</button></div>
-    <nav id="folders"></nav>
-    <div class="section-head" id="tags-head" hidden><span>Tags</span></div>
-    <nav id="tags"></nav>
+    <div class="section-head"><span>Folders</span></div>
+    <nav id="folders" aria-label="Folders"></nav>
+    <button id="btn-new-folder" class="link">+ New folder</button>
+    <div class="section-head" id="tags-head" hidden><span>Labels</span></div>
+    <nav id="tags" aria-label="Labels"></nav>
     <div class="spacer"></div>
     <button id="sync-status" class="link small" hidden></button>
     <div id="meeting-status" class="muted small"></div>
@@ -42,11 +43,19 @@
     </div>
     <div class="search-row">
       <input id="search" type="search" placeholder="Search notes and transcripts" autocomplete="off" spellcheck="false">
+      <button id="btn-layout" class="link"></button>
     </div>
+    <form id="capture">
+      <input id="capture-text" type="text" placeholder="Take a note" aria-label="Take a note" autocomplete="off">
+      <button id="btn-checklist" class="link" type="button">Checklist</button>
+      <button class="btn primary" type="submit">Add</button>
+    </form>
     <div id="trash-bar" hidden><span class="muted small">Notes in Trash stay until you empty it.</span><button id="btn-empty-trash" class="link danger">Empty Trash</button></div>
-    <div id="folder-bar" hidden><span id="folder-bar-name" class="strong-text"></span><span><button id="btn-rename-folder" class="link">Rename</button><button id="btn-delete-folder" class="link danger">Delete folder</button></span></div>
-    <ul id="note-list"></ul>
-    <div id="list-empty" class="muted" hidden></div>
+    <div id="folder-bar" hidden><span id="folder-bar-name" class="strong-text"></span><span id="folder-actions"><button id="btn-rename-folder" class="link">Rename</button><button id="btn-delete-folder" class="link danger">Delete folder</button></span></div>
+    <div id="list-scroll">
+      <ul id="note-list"></ul>
+      <div id="list-empty" class="muted" hidden></div>
+    </div>
   </section>
 
   <main id="editor-pane">
@@ -85,7 +94,7 @@
         </div>
       </header>
       <div id="note-meta" class="muted small"></div>
-      <div id="tag-row"><span id="tag-chips"></span><input id="tag-input" type="text" placeholder="Add tag" maxlength="30" spellcheck="false" aria-label="Add tag"></div>
+      <div id="tag-row"><span id="tag-chips"></span><input id="tag-input" type="text" placeholder="Add label" maxlength="30" spellcheck="false" aria-label="Add label"></div>
       <div id="editor-wrap"><div id="editor"></div></div>
       <section id="transcript" hidden>
         <header>

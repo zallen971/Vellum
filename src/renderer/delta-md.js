@@ -11,6 +11,34 @@ function inline(text, a = {}) {
   return t;
 }
 
+/**
+ * Ticks or unticks the checklist item on line `index` (counted as in
+ * NoteCore.preview). Returns the new content, or null if that line is not a
+ * checklist item.
+ */
+export function setChecked(delta, index, checked) {
+  const ops = [];
+  let line = 0;
+  let found = false;
+  for (const op of (delta && delta.ops) || []) {
+    const list = op.attributes && op.attributes.list;
+    const breaks = typeof op.insert === 'string' ? op.insert.split('\n').length - 1 : 0;
+    if (index >= line && index < line + breaks && (list === 'checked' || list === 'unchecked')) {
+      // One op can end several lines; only the wanted one changes.
+      const parts = op.insert.split('\n');
+      const k = index - line;
+      const before = parts.slice(0, k).map((t) => `${t}\n`).join('');
+      const after = parts.slice(k + 1).join('\n');
+      if (before) ops.push({ ...op, insert: before });
+      ops.push({ ...op, insert: `${parts[k]}\n`, attributes: { ...op.attributes, list: checked ? 'checked' : 'unchecked' } });
+      if (after) ops.push({ ...op, insert: after });
+      found = true;
+    } else ops.push(op);
+    line += breaks;
+  }
+  return found ? { ...delta, ops } : null;
+}
+
 export function deltaToMarkdown(delta) {
   const out = [];
   let line = '';

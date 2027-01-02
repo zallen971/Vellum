@@ -171,7 +171,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
   // the desktop's meeting note, folder and tag arrived
   await page.waitForSelector('#folders button:has-text("Work")');
-  await page.waitForSelector('#tags button:has-text("#finance")');
+  await page.waitForSelector('#tags button:has-text("finance")');
   await shot('mobile-menu.png');
   await page.click('#folders button:has-text("Work")');
   await page.waitForSelector('body[data-pane=list]');
@@ -396,6 +396,23 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await p2.click('#note-list li:has-text("Second note")');
   await p2.waitForFunction(() => document.querySelector('#title').value === 'Second note');
   assert.deepEqual(await panes(), [false, true, true]);
+
+  // a checklist item ticked on the board shows in the same note open beside it
+  await p2.fill('#capture-text', 'Packing');
+  await p2.click('#btn-checklist');
+  await p2.waitForFunction(() => document.querySelector('#title').value === 'Packing');
+  await p2.keyboard.type('Charger');
+  await p2.locator('#note-list li.active .check:has-text("Charger") input').click();
+  await p2.waitForSelector('.ql-editor li[data-list=checked]:has-text("Charger")');
+  await p2.click('.ql-editor');
+  await p2.keyboard.press('Control+End');
+  await p2.keyboard.type(' and cable'); // no clash with the version the tick saved
+  await p2.waitForSelector('#note-list li.active .check:has-text("Charger and cable")');
+  assert.equal(await p2.locator('#note-list li').count(), 3, 'no conflict copy');
+  await p2.click('#note-list li.active [data-act=trash]');
+  await p2.waitForFunction(() => document.querySelectorAll('#note-list li').length === 2);
+  await p2.click('#note-list li:has-text("Second note")');
+  await p2.waitForFunction(() => document.querySelector('#title').value === 'Second note');
 
   // rotated while unfolded: still two panes
   await p2.setViewportSize(UNFOLDED_TURNED);

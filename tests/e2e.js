@@ -36,8 +36,81 @@ const path = require('path');
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.waitForSelector('#empty-state:not([hidden])');
+  await page.waitForSelector('#list-empty:has-text("No notes yet")');
   const shot = (name) => process.env.NOTEAPP_TEST_SHOTS && page.screenshot({ path: path.join(process.env.NOTEAPP_TEST_SHOTS, name) });
+
+  // ---- the board: capture, checklist, tick, color, pin, label, delete and undo
+  const count = (n) => page.waitForFunction((x) => document.querySelectorAll('#note-list li').length === x, n);
+  const onDisk = (title) => fs.readdirSync(path.join(userData, 'notes')).map((f) => JSON.parse(fs.readFileSync(path.join(userData, 'notes', f), 'utf8'))).find((n) => n.title === title);
+  const card = (title) => page.locator('#note-list li', { has: page.locator(`.name:text-is("${title}")`) });
+  await page.fill('#capture-text', '<b>Call the plumber</b>');
+  await page.keyboard.press('Enter');
+  await count(1);
+  assert.equal(await page.textContent('#note-list .name'), '<b>Call the plumber</b>');
+  const long = 'A longer thought that would make a poor title, so it becomes the text of the note and the title stays empty.';
+  await page.fill('#capture-text', long);
+  await page.click('#capture [type=submit]');
+  await page.waitForSelector(`#note-list .s:has-text("${long}")`);
+  await page.fill('#capture-text', 'Hardware store');
+  await page.click('#btn-checklist');
+  await page.waitForFunction(() => document.querySelector('#title').value === 'Hardware store');
+  assert.equal(await page.locator('#list-pane').isVisible(), false, 'an open note takes the place of the board');
+  await page.keyboard.type('Tape');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Screws');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Filler');
+  await page.fill('#tag-input', 'Shopping');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#tags button:has-text("shopping")');
+  await page.click('#btn-back');
+  await count(3);
+  assert.equal(await page.locator('#editor-topbar').isVisible(), false);
+  await card('Hardware store').locator('.check input').nth(0).click();
+  await card('Hardware store').locator('.check input').nth(2).click(); // straight after the first
+  const lists = () => onDisk('Hardware store').content.ops.map((o) => o.attributes && o.attributes.list).filter(Boolean);
+  for (let i = 0; i < 20 && lists().filter((l) => l === 'checked').length < 2; i++) await page.waitForTimeout(100);
+  assert.deepEqual(lists(), ['checked', 'unchecked', 'checked']);
+  await card('<b>Call the plumber</b>').locator('[data-act=color]').click();
+  await page.waitForSelector('#note-list li.c-lilac');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.act), 'color', 'focus stays on the button');
+  await card('<b>Call the plumber</b>').locator('[data-act=pin]').click();
+  await page.waitForFunction(() => document.querySelector('#note-list li .name').textContent === '<b>Call the plumber</b>');
+  assert.equal(onDisk('<b>Call the plumber</b>').color, 'lilac');
+  await shot('board.png');
+  await page.click('#note-list [data-act=label]');
+  await count(1);
+  assert.equal(await page.textContent('#folder-bar-name'), 'shopping');
+  await page.fill('#capture-text', 'Garden center');
+  await page.keyboard.press('Enter');
+  await count(2);
+  assert.deepEqual(onDisk('Garden center').tags, ['shopping'], 'a note added while viewing a label gets it');
+  await page.click('[data-filter=all]');
+  await count(4);
+  await card('Garden center').locator('[data-act=trash]').click();
+  await count(3);
+  await page.click('.toast button:has-text("Undo")');
+  await count(4);
+  await page.evaluate(() => { window.confirm = () => true; });
+  for (let left = 3; left >= 0; left--) {
+    await page.locator('#note-list [data-act=trash]').first().click();
+    await count(left);
+  }
+  await page.click('[data-filter=trash]');
+  await count(4);
+  assert.equal(await page.locator('#capture').isVisible(), false);
+  await page.locator('#note-list [data-act=forever]').first().click();
+  await count(3);
+  await page.click('#btn-empty-trash');
+  await count(0);
+  await page.click('[data-filter=all]');
+  assert.deepEqual(fs.readdirSync(path.join(userData, 'notes')), []);
+
+  // ---- the list beside the note; the choice is remembered
+  await page.click('#btn-layout');
+  await page.reload();
+  await page.waitForSelector('#empty-state:not([hidden])');
+  assert.equal(await page.locator('#capture').isVisible(), false);
 
   // create and edit notes
   await page.click('#btn-new');
@@ -105,10 +178,10 @@ const path = require('path');
   await page.waitForFunction(() => document.querySelector('#title').value === 'Quarterly plan');
   await page.fill('#tag-input', 'Planning');
   await page.keyboard.press('Enter');
-  await page.waitForSelector('#tags button:has-text("#planning")');
-  await page.click('#tags button:has-text("#planning")');
+  await page.waitForSelector('#tags button:has-text("planning")');
+  await page.click('#tags button:has-text("planning")');
   await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 1);
-  await page.click('#tags button:has-text("#planning")');
+  await page.click('#tags button:has-text("planning")');
   await page.fill('#search', '#plan');
   await page.waitForFunction(() => document.querySelectorAll('#note-list li').length === 1);
   await page.fill('#search', '');

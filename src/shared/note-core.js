@@ -14,6 +14,8 @@ function newRev() {
   return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
+const COLORS = ['', 'lilac', 'butter', 'mint', 'sky', 'rose'];
+
 class NoteCore {
   constructor() {
     this.notes = new Map();
@@ -42,6 +44,33 @@ class NoteCore {
     return body(a) === body(b);
   }
 
+  /**
+   * The first lines of a note for its card on the board. `i` is the line's
+   * position in the note, so a checklist item can be ticked from the card.
+   */
+  static preview(content, max = 12) {
+    const out = [];
+    let text = '';
+    let i = 0;
+    for (const op of (content && Array.isArray(content.ops) && content.ops) || []) {
+      if (typeof op.insert !== 'string') {
+        if (op.insert && op.insert.image) text += '[Picture]';
+        continue;
+      }
+      const parts = op.insert.split('\n');
+      for (let p = 0; p < parts.length; p++) {
+        text += parts[p];
+        if (p === parts.length - 1) break;
+        const { list = '', header = 0 } = op.attributes || {};
+        if (text.trim() || list) out.push({ i, text: text.slice(0, 200), list, header: !!header });
+        if (out.length === max) return out;
+        text = '';
+        i += 1;
+      }
+    }
+    return out;
+  }
+
   static meta(n) {
     return {
       id: n.id,
@@ -50,6 +79,8 @@ class NoteCore {
       createdAt: n.createdAt,
       updatedAt: n.updatedAt,
       rev: n.rev || '',
+      preview: NoteCore.preview(n.content),
+      color: COLORS.includes(n.color) ? n.color : '',
       pinned: !!n.pinned,
       trashed: !!n.trashed,
       kind: n.kind,
@@ -144,10 +175,12 @@ class NoteCore {
       if (k in patch) note[k] = patch[k];
     }
     if ('folderId' in patch) note.folderId = this.validFolder(patch.folderId);
+    if ('color' in patch) note.color = COLORS.includes(patch.color) ? patch.color : '';
     if ('tags' in patch) note.tags = NoteCore.cleanTags(patch.tags);
     if ('qa' in patch && Array.isArray(patch.qa)) note.qa = patch.qa.slice(-50);
     if (edits) note.rev = newRev();
-    if (touch) note.updatedAt = Date.now();
+    // Recolouring is not an edit: the card stays where it is on the board.
+    if (touch && Object.keys(patch).some((k) => k !== 'color')) note.updatedAt = Date.now();
     this._write(note);
     return note;
   }
