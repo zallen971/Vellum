@@ -83,13 +83,13 @@ Download the latest installer from the
 | Linux Mint, Ubuntu, Debian (64-bit) | `Vellum-<version>-amd64.deb` |
 | Other Linux (64-bit Intel/AMD) | `Vellum-<version>-x86_64.AppImage` |
 
-The builds are not signed with a paid developer certificate, so the first
-launch needs one extra step:
+The first launch needs an extra step on some systems:
 
 - **Windows** — SmartScreen shows "Windows protected your PC". Click
   **More info → Run anyway**.
-- **macOS** — after dragging the app to Applications, open it once, then go to
-  **System Settings → Privacy & Security** and click **Open Anyway**.
+- **macOS** — drag the app to Applications and open it. Versions before 1.12.0
+  are not signed: open them once, then go to **System Settings → Privacy &
+  Security** and click **Open Anyway**.
 - **Linux Mint, Ubuntu, Debian** — double-click the `.deb` to install it
   with the Software Installer, or run `sudo apt install ./Vellum-*-amd64.deb`.
   Vellum then appears in the app menu. Remove it with `sudo apt remove vellum`.
