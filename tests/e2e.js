@@ -128,7 +128,7 @@ const path = require('path');
   await draw('r', [330, 120], [480, 260]);
   await draw('a', [500, 190], [600, 190]);
   await shapes(['rectangle', 'arrow']);
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ControlOrMeta+z');
   await shapes(['rectangle']);
   await page.keyboard.press('t');
   await page.mouse.click(sheet.x + 560, sheet.y + 300);
